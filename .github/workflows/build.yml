@@ -28,7 +28,18 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build debug and release APKs
-        run: ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace 2>&1 | tee build-output.txt
+
+      - name: Surface build errors
+        if: failure()
+        run: |
+          echo "::group::last 150 lines of build output"
+          tail -n 150 build-output.txt || true
+          echo "::endgroup::"
+          grep -nE "^e: |error: |^> Task .* FAILED|FAILURE:|Execution failed|Caused by:|Unresolved reference|not a function|Type mismatch" build-output.txt \
+            | head -60 | while IFS= read -r line; do echo "::error::$line"; done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
