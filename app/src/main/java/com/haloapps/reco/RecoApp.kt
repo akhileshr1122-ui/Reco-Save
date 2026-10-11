@@ -1,0 +1,37 @@
+package com.haloapps.reco
+
+import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.decode.VideoFrameDecoder
+import com.haloapps.reco.capture.Alerts
+import com.haloapps.reco.capture.MediaWatcher
+import com.haloapps.reco.data.MessageStore
+import com.haloapps.reco.data.RecoDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+class RecoApp : Application(), ImageLoaderFactory {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val db: RecoDatabase by lazy { RecoDatabase.build(this) }
+    val store: MessageStore by lazy { MessageStore(this, db.dao()) }
+    val media: MediaWatcher by lazy { MediaWatcher(this, db.dao()) }
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        Alerts.createChannel(this)
+        media.start()
+    }
+
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .components { add(VideoFrameDecoder.Factory()) }
+        .crossfade(true)
+        .build()
+
+    companion object {
+        lateinit var instance: RecoApp
+            private set
+    }
+}
