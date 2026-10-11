@@ -52,3 +52,15 @@ jobs:
         with:
           name: Reco-release
           path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish APK to Releases
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Reco.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Reco-debug.apk
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest Reco.apk Reco-debug.apk \
+            --title "Reco — latest build" \
+            --notes "Automated build from commit ${GITHUB_SHA::7}. Install **Reco.apk** on your phone (allow install from unknown sources). Reco-debug.apk is the debuggable variant."
