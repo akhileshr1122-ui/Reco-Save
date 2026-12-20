@@ -42,6 +42,22 @@ adb shell cmd notification post -S messaging --conversation "Test chat" --messag
 sleep 3
 shot 01-chats-after-test-notification
 
+echo "::group::diagnostics"
+adb shell dumpsys notification | grep -iE "Live notification listeners|haloapps|reco_test" | head -20
+adb logcat -d | grep -iE "haloapps|AndroidRuntime|FATAL" | tail -60
+for f in reco.db reco.db-wal reco.db-shm; do adb exec-out run-as $PKG cat databases/$f > "/tmp/$f" 2>/dev/null; done
+python3 - <<'PY'
+import sqlite3
+try:
+    c = sqlite3.connect("/tmp/reco.db")
+    print("saved messages:", c.execute("select count(*) from messages").fetchone()[0])
+    for r in c.execute("select app, chat, sender, text, source, pkg from messages order by id desc limit 10"):
+        print(r)
+except Exception as e:
+    print("db read failed:", e)
+PY
+echo "::endgroup::"
+
 tap_text "More"; sleep 1
 shot 02-more-top
 scroll_to "Read open chats"; shot 03-chats-on-screen-all-on
