@@ -11,9 +11,11 @@ import com.haloapps.reco.util.Text
 import kotlinx.coroutines.launch
 
 /**
- * Reads every WhatsApp notification as it is posted or updated.
- * WhatsApp re-posts the chat's notification for each new message and it carries the full list
- * of unread messages (MessagingStyle), so every message in a bundle is saved, not just the latest.
+ * Reads chat notifications from every messaging app — WhatsApp, SMS (Samsung / Google Messages),
+ * Telegram, Instagram and so on — as they are posted or updated. Chat apps post MessagingStyle
+ * notifications that carry the full list of unread messages, so every message in a bundle is saved.
+ * Apps switched off in More are skipped. (The class keeps its old name so notification access
+ * already granted to Reco stays on.)
  */
 class WhatsAppNotificationListener : NotificationListenerService() {
 
@@ -30,21 +32,22 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification) {
         val pkg = sbn.packageName ?: return
-        if (pkg !in Packages.ALL) return
+        if (pkg == packageName) return
+        val app = RecoApp.instance
+        if (pkg in app.prefs.blockedApps) return
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         if (n.category in skippedCategories) return
 
         val items = try {
-            parse(Packages.label(pkg), n)
+            parse(Packages.label(this, pkg), pkg, n)
         } catch (_: Exception) {
             emptyList()
         }
-        val app = RecoApp.instance
         if (items.isNotEmpty()) app.appScope.launch { app.store.saveNotification(items) }
-        // New message may have come with a photo/video/voice note: look for new files shortly.
-        app.media.scanSoon()
+        // A WhatsApp message may have come with a photo/video/voice note: look for new files shortly.
+        if (Packages.isWhatsApp(pkg)) app.media.scanSoon()
     }
 
     companion object {
@@ -53,10 +56,11 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             Notification.CATEGORY_SERVICE, Notification.CATEGORY_MISSED_CALL,
         )
 
-        fun parse(app: String, n: Notification): List<NotifMessage> {
+        fun parse(app: String, pkg: String, n: Notification): List<NotifMessage> {
             val extras = n.extras
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.let(Text::cleanChat)
-            if (title != null && (title.equals("WhatsApp", true) || title.equals("WhatsApp Business", true))) {
+            if (title != null && (title.equals(app, true) || title.equals("WhatsApp", true) ||
+                    title.equals("WhatsApp Business", true))) {
                 return emptyList()
             }
 
@@ -73,18 +77,21 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                     if (me != null && name == me) return@mapNotNull null
                     val isGroup = convTitle != null && (style.isGroupConversation || convTitle != name)
                     val chat = if (isGroup) convTitle!! else (convTitle ?: Text.cleanChat(name))
-                    NotifMessage(app, chat, name, text, m.timestamp.takeIf { it > 0 } ?: n.`when`, isGroup)
+                    val exact = m.timestamp > 0
+                    NotifMessage(app, chat, name, text, if (exact) m.timestamp else n.`when`, isGroup, pkg, exact)
                 }
             }
 
-            // Fallback for notifications without MessagingStyle.
+            // Fallback for notifications without MessagingStyle: only WhatsApp, or a notification the
+            // app itself marks as a message. Anything else (promos, updates, alarms) is not a chat.
+            if (!Packages.isWhatsApp(pkg) && n.category != Notification.CATEGORY_MESSAGE) return emptyList()
             if (title.isNullOrEmpty()) return emptyList()
             val (chat, sender, isGroup) = splitTitle(title)
             val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
                 ?.map { it.toString() }?.filter { it.isNotBlank() }
             val texts = if (!lines.isNullOrEmpty()) lines
             else listOfNotNull(extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() })
-            return texts.map { NotifMessage(app, chat, sender, it, n.`when`, isGroup) }
+            return texts.map { NotifMessage(app, chat, sender, it, n.`when`, isGroup, pkg, false) }
         }
 
         /** Older WhatsApp builds titled group notifications "Sender @ Group". */

@@ -5,13 +5,48 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** WhatsApp packages Reco works with. */
+/** Apps Reco knows by name. Reco saves messages from any app that posts chat-style notifications. */
 object Packages {
     const val WHATSAPP = "com.whatsapp"
     const val BUSINESS = "com.whatsapp.w4b"
+    const val SAMSUNG_MESSAGES = "com.samsung.android.messaging"
+    const val GOOGLE_MESSAGES = "com.google.android.apps.messaging"
+
+    /** WhatsApp packages: media folder, chat export and edit detection only apply to these. */
     val ALL = setOf(WHATSAPP, BUSINESS)
 
-    fun label(pkg: String): String = if (pkg == BUSINESS) "Business" else "WhatsApp"
+    /** Common messaging apps, shown in More so each can be switched off. */
+    val KNOWN = linkedMapOf(
+        WHATSAPP to "WhatsApp",
+        BUSINESS to "Business",
+        SAMSUNG_MESSAGES to "Messages",
+        GOOGLE_MESSAGES to "Messages",
+        "org.telegram.messenger" to "Telegram",
+        "org.thoughtcrime.securesms" to "Signal",
+        "com.instagram.android" to "Instagram",
+        "com.facebook.orca" to "Messenger",
+        "com.snapchat.android" to "Snapchat",
+        "com.discord" to "Discord",
+        "com.Slack" to "Slack",
+        "com.microsoft.teams" to "Teams",
+        "com.linkedin.android" to "LinkedIn",
+        "com.twitter.android" to "X",
+        "jp.naver.line.android" to "LINE",
+        "com.viber.voip" to "Viber",
+        "com.tencent.mm" to "WeChat",
+        "com.google.android.apps.dynamite" to "Google Chat",
+    )
+
+    /** WhatsApp keeps its old labels so chats saved before this update stay in one thread. */
+    fun label(pkg: String): String = if (pkg == BUSINESS) "Business" else if (pkg == WHATSAPP) "WhatsApp" else KNOWN[pkg] ?: pkg
+
+    /** Name used to group chats. Unknown apps use the phone's own app name. */
+    fun label(ctx: android.content.Context, pkg: String): String = KNOWN[pkg] ?: runCatching {
+        val pm = ctx.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
+
+    fun isWhatsApp(pkg: String?) = pkg != null && pkg in ALL
 }
 
 object Text {

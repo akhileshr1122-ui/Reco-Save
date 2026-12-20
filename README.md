@@ -1,6 +1,6 @@
 # Reco
 
-A personal Android app that **saves your incoming WhatsApp messages** so you keep the ones a sender later deletes.
+A personal Android app that **saves incoming messages from your chat notifications** — WhatsApp, SMS (Samsung / Google Messages), Telegram, Instagram, Signal and any other messaging app — so you keep the ones a sender later deletes.
 
 It does this entirely within what Android allows an ordinary app to do — it does **not** root your phone, read WhatsApp's private database, or decrypt WhatsApp backups. Everything it saves stays on your phone; nothing is uploaded anywhere.
 
@@ -10,8 +10,9 @@ It does this entirely within what Android allows an ordinary app to do — it do
 
 | Source | What it captures |
 | --- | --- |
-| **Notifications** | Every incoming message, the moment it arrives. WhatsApp re-posts a chat's notification with the full list of unread messages each time, so **every message in a bundle is saved**, not just the latest. |
+| **Notifications** | Every incoming message from any chat app, the moment it arrives. Switch apps on or off in **More → Apps to save**. WhatsApp re-posts a chat's notification with the full list of unread messages each time, so **every message in a bundle is saved**, not just the latest. |
 | **Deletions** | When a sender deletes a message, WhatsApp replaces the text in the notification but keeps the timestamp. Reco matches it to the copy it already saved, marks it **Deleted by sender**, and can alert you. |
+| **Edits** | When a WhatsApp sender edits a message, Reco shows the new text and keeps the original. |
 | **Media** | Copies of received photos, videos and voice notes from WhatsApp's shared media folder, so a photo deleted "for everyone" stays on your phone. Reco also flags media whose original later disappears. |
 | **Chat export import** | You can bring in messages you already read inside WhatsApp (which never create a notification) by importing WhatsApp's own **Export chat** `.txt` file. See below. |
 
@@ -20,7 +21,9 @@ It does this entirely within what Android allows an ordinary app to do — it do
 - It only captures messages that arrive **after** it is installed and running.
 - A message arriving while you have that chat open on screen makes **no notification**, so live capture misses it — import the chat export to fill those in.
 - It **cannot** recover messages from before it was installed, or messages **you** delete yourself.
-- It is not affiliated with WhatsApp or Meta.
+- "Deleted by sender" detection currently works for WhatsApp, which replaces the message in its notification. Other apps' messages are saved, but their deletions are not flagged.
+- SMS is saved from the messaging app's notifications; Reco does not read your SMS inbox.
+- It is not affiliated with WhatsApp, Meta or any other app maker.
 
 ---
 
@@ -64,7 +67,7 @@ The APK lands in `app/build/outputs/apk/`.
 ```
 app/src/main/java/com/haloapps/reco/
 ├── capture/
-│   ├── WhatsAppNotificationListener.kt   reads every WhatsApp notification
+│   ├── WhatsAppNotificationListener.kt   reads chat notifications from every messaging app
 │   ├── ChatExportImporter.kt             parses WhatsApp "Export chat" .txt files
 │   ├── MediaWatcher.kt                   copies WhatsApp media, flags deletions
 │   └── Alerts.kt                         "message deleted" notifications

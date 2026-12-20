@@ -2,11 +2,12 @@ package com.haloapps.reco.data
 
 import android.content.Context
 import com.haloapps.reco.capture.Alerts
+import com.haloapps.reco.util.Packages
 import com.haloapps.reco.util.Text
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** A message pulled from a WhatsApp notification. */
+/** A message pulled from a chat app's notification. */
 data class NotifMessage(
     val app: String,
     val chat: String,
@@ -14,6 +15,9 @@ data class NotifMessage(
     val text: String,
     val timestamp: Long,
     val isGroup: Boolean,
+    val pkg: String? = null,
+    /** The timestamp is the message's own (MessagingStyle), not the notification's. */
+    val exactTs: Boolean = false,
 )
 
 /** A message parsed from a WhatsApp "Export chat" .txt file. */
@@ -51,12 +55,21 @@ class MessageStore(private val context: Context, private val dao: RecoDao) {
                 if (existing.notifTs == null) dao.setNotifTs(existing.id, n.timestamp)
                 continue
             }
+            // WhatsApp keeps a message's exact timestamp when the sender edits it, so a new text with
+            // the same timestamp is an edit: update that message and keep its first text.
+            if (n.exactTs && Packages.isWhatsApp(n.pkg)) {
+                val same = dao.findByNotifTs(n.app, n.chat, n.timestamp)
+                if (same != null && !same.deleted && same.textNorm != tn) {
+                    runCatching { dao.markEdited(same.id, text, tn, key(n.app, n.chat, mk, tn)) }
+                    continue
+                }
+            }
             dao.insert(
                 Message(
                     app = n.app, chat = n.chat, sender = n.sender, text = text, textNorm = tn,
                     sentAt = n.timestamp, notifTs = n.timestamp, minuteKey = mk, source = "notification",
                     isGroup = n.isGroup, savedAt = System.currentTimeMillis(),
-                    dedupeKey = key(n.app, n.chat, mk, tn),
+                    dedupeKey = key(n.app, n.chat, mk, tn), pkg = n.pkg,
                 )
             )
         }
@@ -100,6 +113,7 @@ class MessageStore(private val context: Context, private val dao: RecoDao) {
                     sentAt = m.timestamp, notifTs = null, minuteKey = mk, source = "import",
                     isGroup = m.isGroup, savedAt = System.currentTimeMillis(),
                     dedupeKey = key(m.app, m.chat, mk, tn),
+                    pkg = if (m.app == "Business") Packages.BUSINESS else Packages.WHATSAPP,
                 )
             )
             if (id >= 0) added++ else skipped++

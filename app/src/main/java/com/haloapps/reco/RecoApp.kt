@@ -8,6 +8,7 @@ import com.haloapps.reco.capture.Alerts
 import com.haloapps.reco.capture.MediaWatcher
 import com.haloapps.reco.data.MessageStore
 import com.haloapps.reco.data.RecoDatabase
+import com.haloapps.reco.util.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +18,7 @@ class RecoApp : Application(), ImageLoaderFactory {
     val db: RecoDatabase by lazy { RecoDatabase.build(this) }
     val store: MessageStore by lazy { MessageStore(this, db.dao()) }
     val media: MediaWatcher by lazy { MediaWatcher(this, db.dao()) }
+    val prefs: Prefs by lazy { Prefs(this) }
 
     override fun onCreate() {
         super.onCreate()

@@ -40,6 +40,13 @@ interface RecoDao {
     )
     suspend fun inClockMinute(app: String, chat: String, hhmm: String, sinceKey: String): List<Message>
 
+    /** Replaces the text with the edited version, keeping the first text it ever had. */
+    @Query(
+        """UPDATE messages SET originalText = COALESCE(originalText, text), text = :text, textNorm = :tn,
+           dedupeKey = :key, edited = 1 WHERE id = :id"""
+    )
+    suspend fun markEdited(id: Long, text: String, tn: String, key: String)
+
     @Query("UPDATE messages SET deleted = 1, deletedAt = :at WHERE id = :id AND deleted = 0")
     suspend fun markDeleted(id: Long, at: Long): Int
 
@@ -52,9 +59,12 @@ interface RecoDao {
     // ---------- messages: reads ----------
 
     @Query(
-        """SELECT app, chat, MAX(sentAt) AS lastAt, COUNT(*) AS total, SUM(deleted) AS deletedCount,
+        """SELECT app, MAX(pkg) AS pkg, chat, MAX(sentAt) AS lastAt, COUNT(*) AS total, SUM(deleted) AS deletedCount,
            (SELECT m2.text FROM messages m2 WHERE m2.app = m.app AND m2.chat = m.chat
-             ORDER BY m2.sentAt DESC, m2.id DESC LIMIT 1) AS lastText
+             ORDER BY m2.sentAt DESC, m2.id DESC LIMIT 1) AS lastText,
+           (SELECT m3.sender FROM messages m3 WHERE m3.app = m.app AND m3.chat = m.chat
+             ORDER BY m3.sentAt DESC, m3.id DESC LIMIT 1) AS lastSender,
+           MAX(isGroup) AS isGroup
            FROM messages m GROUP BY app, chat ORDER BY lastAt DESC"""
     )
     fun chats(): Flow<List<ChatSummary>>
@@ -70,6 +80,9 @@ interface RecoDao {
            OR sender LIKE '%' || :q || '%' ORDER BY sentAt DESC LIMIT 300"""
     )
     fun search(q: String): Flow<List<Message>>
+
+    @Query("SELECT DISTINCT pkg FROM messages WHERE pkg IS NOT NULL")
+    fun savedPackages(): Flow<List<String>>
 
     @Query("SELECT COUNT(*) FROM messages")
     fun messageCount(): Flow<Int>

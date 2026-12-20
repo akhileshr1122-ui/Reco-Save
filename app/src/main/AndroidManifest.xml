@@ -3,6 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Personal app: lets Reco show each chat app's name and icon and list them in More. -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
@@ -32,7 +36,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Saves every incoming WhatsApp message from notifications (all messages in a bundle). -->
+        <!-- Saves every incoming chat message from notifications (WhatsApp, SMS, Telegram and other apps). -->
         <service
             android:name=".capture.WhatsAppNotificationListener"
             android:exported="true"

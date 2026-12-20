@@ -1,5 +1,6 @@
 package com.haloapps.reco.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -14,7 +15,7 @@ import androidx.room.PrimaryKey
 )
 data class Message(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    /** "WhatsApp" or "Business". */
+    /** App name used to group chats: "WhatsApp", "Business", "Messages", "Telegram"… */
     val app: String,
     /** Contact name for 1:1 chats, group name for groups. */
     val chat: String,
@@ -35,6 +36,12 @@ data class Message(
     val deletedAt: Long? = null,
     val savedAt: Long,
     val dedupeKey: String,
+    /** Package of the app the message came from (null only for very old rows). */
+    val pkg: String? = null,
+    /** The sender edited this message after Reco saved it. */
+    @ColumnInfo(defaultValue = "0") val edited: Boolean = false,
+    /** Text before the first edit. */
+    val originalText: String? = null,
 )
 
 @Entity(
@@ -59,9 +66,12 @@ data class MediaItem(
 
 data class ChatSummary(
     val app: String,
+    val pkg: String?,
     val chat: String,
     val lastAt: Long,
     val total: Int,
     val deletedCount: Int,
     val lastText: String?,
+    val lastSender: String? = null,
+    val isGroup: Boolean = false,
 )

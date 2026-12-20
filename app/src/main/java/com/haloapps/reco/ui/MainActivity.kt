@@ -5,21 +5,40 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.PermMedia
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -31,6 +50,7 @@ import com.haloapps.reco.ui.screens.ChatsScreen
 import com.haloapps.reco.ui.screens.DeletedScreen
 import com.haloapps.reco.ui.screens.MediaScreen
 import com.haloapps.reco.ui.screens.MoreScreen
+import com.haloapps.reco.ui.theme.Reco
 import com.haloapps.reco.ui.theme.RecoTheme
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -52,9 +72,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    Chats("chats", "Chats", Icons.AutoMirrored.Filled.Chat),
-    Deleted("deleted", "Deleted", Icons.Filled.DeleteForever),
-    Media("media", "Media", Icons.Filled.PermMedia),
+    Chats("chats", "Chats", Icons.Filled.ChatBubble),
+    Deleted("deleted", "Deleted", Icons.Filled.Delete),
+    Media("media", "Media", Icons.Filled.PhotoLibrary),
     More("more", "More", Icons.Filled.MoreHoriz),
 }
 
@@ -63,35 +83,19 @@ private fun RecoApp(vm: RecoViewModel, openApp: String?, openChat: String?) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination
+    val onTab = Tab.entries.any { t -> current?.hierarchy?.any { it.route == t.route } == true }
 
-    Scaffold(
-        bottomBar = {
-            val onTab = Tab.entries.any { t -> current?.hierarchy?.any { it.route == t.route } == true }
-            if (onTab) {
-                NavigationBar {
-                    Tab.entries.forEach { tab ->
-                        val selected = current?.hierarchy?.any { it.route == tab.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                nav.navigate(tab.route) {
-                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, tab.label) },
-                            label = { Text(tab.label) },
-                        )
-                    }
-                }
-            }
-        },
-    ) { padding ->
+    // Each screen draws below the status bar once; the tab bar sits above the gesture bar.
+    val topColor = when {
+        current?.route == Tab.More.route -> Reco.Grouped
+        current?.route?.startsWith("chat/") == true -> Color(0xFFF9F9F9)
+        else -> Reco.White
+    }
+    Column(Modifier.fillMaxSize().background(topColor)) {
         NavHost(
             navController = nav,
             startDestination = Tab.Chats.route,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.weight(1f).statusBarsPadding(),
         ) {
             composable(Tab.Chats.route) {
                 ChatsScreen(vm, onOpen = { app, chat -> nav.navigate(chatRoute(app, chat)) })
@@ -107,12 +111,49 @@ private fun RecoApp(vm: RecoViewModel, openApp: String?, openChat: String?) {
                 ChatDetailScreen(vm, app, chat, onBack = { nav.popBackStack() })
             }
         }
+
+        if (onTab) {
+            TabBar(current) { tab ->
+                nav.navigate(tab.route) {
+                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        } else {
+            Spacer(Modifier.navigationBarsPadding())
+        }
     }
 
     // If opened from a "deleted message" notification, jump straight to that chat.
-    androidx.compose.runtime.LaunchedEffect(openApp, openChat) {
+    LaunchedEffect(openApp, openChat) {
         if (!openApp.isNullOrEmpty() && !openChat.isNullOrEmpty()) {
             nav.navigate(chatRoute(openApp, openChat))
+        }
+    }
+}
+
+@Composable
+private fun TabBar(current: NavDestination?, onSelect: (Tab) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Color(0xFFF9F9F9))) {
+        HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFD1D1D6))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
+            Tab.entries.forEach { tab ->
+                val selected = current?.hierarchy?.any { it.route == tab.route } == true
+                val tint = if (selected) Reco.Blue else Reco.Secondary
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onSelect(tab) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(tab.label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = tint)
+                }
+            }
         }
     }
 }

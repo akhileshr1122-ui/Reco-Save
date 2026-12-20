@@ -10,6 +10,7 @@ import com.haloapps.reco.data.ChatSummary
 import com.haloapps.reco.data.ImportResult
 import com.haloapps.reco.data.MediaItem
 import com.haloapps.reco.data.Message
+import com.haloapps.reco.util.Packages
 import com.haloapps.reco.util.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -18,10 +19,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+data class PickerApp(val pkg: String, val name: String)
 
 class RecoViewModel(app: Application) : AndroidViewModel(app) {
     private val appCtx = app as RecoApp
@@ -42,6 +47,31 @@ class RecoViewModel(app: Application) : AndroidViewModel(app) {
 
     val mediaCount: StateFlow<Int> =
         dao.mediaCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    /** Chat apps shown in More: known chat apps installed on this phone, plus any app Reco has saved from. */
+    val pickerApps: StateFlow<List<PickerApp>> = dao.savedPackages()
+        .map { saved -> buildPickerApps(saved) }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _blocked = MutableStateFlow(prefs.blockedApps)
+    val blocked: StateFlow<Set<String>> = _blocked.asStateFlow()
+
+    fun setAppEnabled(pkg: String, enabled: Boolean) {
+        prefs.setAppEnabled(pkg, enabled)
+        _blocked.value = prefs.blockedApps
+    }
+
+    private fun buildPickerApps(saved: List<String>): List<PickerApp> {
+        val pm = getApplication<Application>().packageManager
+        val pkgs = LinkedHashSet<String>()
+        Packages.KNOWN.keys.forEach { pkgs += it }
+        pkgs += saved
+        return pkgs.mapNotNull { pkg ->
+            val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return@mapNotNull null
+            PickerApp(pkg, pm.getApplicationLabel(info).toString())
+        }
+    }
 
     private val query = MutableStateFlow("")
 
