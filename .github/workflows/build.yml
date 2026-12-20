@@ -27,6 +27,19 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
+      - name: Set up permanent signing key
+        env:
+          RECO_SIGNING: ${{ secrets.RECO_SIGNING }}
+        run: |
+          if [ -z "$RECO_SIGNING" ]; then
+            echo "::error::The RECO_SIGNING secret is not set. Add it in Settings > Secrets and variables > Actions, then re-run this build. Nothing was published."
+            exit 1
+          fi
+          dir="$RUNNER_TEMP/reco-signing"
+          mkdir -p "$dir"
+          printf '%s' "$RECO_SIGNING" | base64 -d | tar -C "$dir" -xzf -
+          echo "RECO_SIGNING_DIR=$dir" >> "$GITHUB_ENV"
+
       - name: Build debug and release APKs
         run: |
           set -o pipefail
@@ -40,6 +53,20 @@ jobs:
           echo "::endgroup::"
           grep -nE "^e: |error: |^> Task .* FAILED|FAILURE:|Execution failed|Caused by:|Unresolved reference|not a function|Type mismatch" build-output.txt \
             | head -60 | while IFS= read -r line; do echo "::error::$line"; done
+
+      - name: Check APKs are signed with the permanent key
+        env:
+          EXPECTED_SHA256: e4266f1f9d9375ac40cdfcef3b513bc9e9d16b93a5d2d2e8878e060c92a72714
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          for apk in app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/debug/app-debug.apk; do
+            "$apksigner" verify --print-certs "$apk" | tee signer.txt
+            got=$(grep -m1 "certificate SHA-256 digest" signer.txt | awk '{print $NF}')
+            if [ "$got" != "$EXPECTED_SHA256" ]; then
+              echo "::error::$apk is signed with $got, not the permanent key. Nothing was published."
+              exit 1
+            fi
+          done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

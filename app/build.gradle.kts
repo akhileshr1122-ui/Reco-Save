@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -17,11 +19,31 @@ android {
         versionName = "1.0"
     }
 
+    // Permanent signing key. CI unpacks the RECO_SIGNING secret into a temp folder and
+    // points RECO_SIGNING_DIR at it. The key and its password never live in this repo.
+    val recoSigningDir = System.getenv("RECO_SIGNING_DIR")?.let { file(it) }
+    val recoSigning = recoSigningDir
+        ?.takeIf { File(it, "reco-release.p12").isFile && File(it, "signing.properties").isFile }
+        ?.let { dir ->
+            val props = Properties().apply { File(dir, "signing.properties").inputStream().use { load(it) } }
+            signingConfigs.create("reco") {
+                storeFile = File(dir, "reco-release.p12")
+                storeType = "PKCS12"
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
+
     buildTypes {
+        debug {
+            // Same key for debug, so either APK can update the other.
+            if (recoSigning != null) signingConfig = recoSigning
+        }
         release {
             isMinifyEnabled = false
-            // Personal app: release is signed with the debug key so it installs without extra setup.
-            signingConfig = signingConfigs.getByName("debug")
+            // Signed with the permanent key when present; local builds without it fall back to the debug key.
+            signingConfig = recoSigning ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
