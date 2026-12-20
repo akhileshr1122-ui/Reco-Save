@@ -107,6 +107,13 @@ interface RecoDao {
     @Query("SELECT * FROM messages WHERE outgoing = 0 ORDER BY sentAt DESC, id DESC LIMIT 30")
     fun latestIncoming(): Flow<List<Message>>
 
+    @Query("SELECT MAX(isGroup) FROM messages WHERE app = :app AND chat = :chat")
+    suspend fun chatIsGroup(app: String, chat: String): Boolean?
+
+    /** An SMS with this text in a time range (screen times have no seconds, and sometimes no date). */
+    @Query("SELECT COUNT(*) FROM messages WHERE source = 'sms' AND textNorm = :tn AND outgoing = :out AND sentAt BETWEEN :from AND :to")
+    suspend fun countSmsText(tn: String, out: Boolean, from: Long, to: Long): Int
+
     @Query("SELECT DISTINCT pkg FROM messages WHERE pkg IS NOT NULL")
     fun savedPackages(): Flow<List<String>>
 

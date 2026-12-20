@@ -52,6 +52,8 @@ fun MoreScreen(vm: RecoViewModel) {
     val smsOk = remember(refresh) { Permissions.smsAccess(ctx) }
     val contactsOk = remember(refresh) { Permissions.contactsAccess(ctx) }
     var smsBlocked by remember { mutableStateOf(false) }
+    val screenOn = remember(refresh) { Permissions.screenReader(ctx) }
+    var recording by remember(refresh) { mutableStateOf(System.currentTimeMillis() < vm.prefs.layoutRecordUntil) }
 
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -100,6 +102,29 @@ fun MoreScreen(vm: RecoViewModel) {
         SectionFooter(
             if (smsBlocked && !smsOk) "Android blocked this because Reco wasn't installed from the Play Store. In App info, tap ⋮ (top right) → Allow restricted settings, then come back and tap Turn On again."
             else "Android hides OTP codes from notifications, so Reco reads texts straight from your inbox. Everything stays on this phone."
+        )
+
+        SectionHeader("Chats on screen")
+        Section {
+            PermissionRow(
+                "Read open chats", "Saves messages you read inside WhatsApp, Telegram, Instagram and more, plus your replies.",
+                screenOn, divider = screenOn,
+            ) { open(Permissions.accessibilityIntent()) }
+            if (screenOn) {
+                SettingRow(
+                    if (recording) "Recording layouts… open each chat app" else "Record app layouts (2 min)",
+                    titleColor = Reco.Blue,
+                    onClick = {
+                        vm.prefs.layoutRecordUntil = System.currentTimeMillis() + 2 * 60 * 1000L
+                        recording = true
+                    },
+                )
+                SettingRow("Share recorded layouts", titleColor = Reco.Blue, divider = false, onClick = { shareLayouts(ctx) })
+            }
+        }
+        SectionFooter(
+            if (screenOn) "Open a chat and scroll up to save older messages. If an app's chats don't appear in Reco, record its layout and share it so the reader can be tuned. Layouts include the messages on screen; they stay on this phone unless you share them."
+            else "Turn on: Settings → Accessibility → Installed apps → Reco. If it's greyed out, open App info → ⋮ → Allow restricted settings first."
         )
 
         SectionHeader("Setup")
@@ -183,4 +208,21 @@ fun MoreScreen(vm: RecoViewModel) {
             containerColor = Reco.White,
         )
     }
+}
+
+/** Shares the recorded screen layouts (one text file per chat app). */
+private fun shareLayouts(ctx: android.content.Context) {
+    val dir = java.io.File(ctx.filesDir, com.haloapps.reco.capture.ScreenReaderService.LAYOUT_DIR)
+    val files = dir.listFiles()?.filter { it.isFile && it.length() > 0 }.orEmpty()
+    if (files.isEmpty()) {
+        android.widget.Toast.makeText(ctx, "No layouts yet. Tap Record, then open a chat in each app.", android.widget.Toast.LENGTH_LONG).show()
+        return
+    }
+    val uris = ArrayList(files.map { androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", it) })
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "text/plain"
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching { ctx.startActivity(Intent.createChooser(send, "Share layouts").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

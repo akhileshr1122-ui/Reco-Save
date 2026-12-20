@@ -2,6 +2,7 @@ package com.haloapps.reco.data
 
 import android.content.Context
 import com.haloapps.reco.capture.Alerts
+import com.haloapps.reco.capture.ScreenChat
 import com.haloapps.reco.util.Packages
 import com.haloapps.reco.util.Permissions
 import com.haloapps.reco.util.Text
@@ -118,6 +119,49 @@ class MessageStore(private val context: Context, private val dao: RecoDao) {
         added
     }
 
+    /**
+     * Saves messages read off a chat screen. Screen times are to the minute, so a message already saved
+     * from a notification (same chat, text and minute) is skipped; without a visible date it is matched
+     * on clock time over the last week.
+     */
+    suspend fun saveScreen(app: String, chat: ScreenChat) = lock.withLock {
+        val isGroup = dao.chatIsGroup(app, chat.chat) ?: false
+        val smsApp = chat.pkg in Packages.SMS_APPS
+        val weekAgoKey = Text.minuteKey(System.currentTimeMillis() - 7 * DAY_MS)
+        for (s in chat.messages) {
+            val text = Text.clean(s.text)
+            if (text.isEmpty() || Text.isNoise(text) || Text.isOwnDeletedMarker(text)) continue
+            val mk = Text.minuteKey(s.time)
+            val hhmm = Text.hhmm(mk)
+            if (Text.isDeletedMarker(text)) {
+                if (s.outgoing) continue
+                val target = (if (s.dateKnown) dao.inMinute(app, chat.chat, mk) else dao.inClockMinute(app, chat.chat, hhmm, weekAgoKey))
+                    .firstOrNull { !it.deleted && !it.outgoing }
+                if (target != null) markDeleted(target, alert = true)
+                continue
+            }
+            val tn = Text.norm(text)
+            // Samsung/Google Messages: plain texts are already saved from the SMS inbox.
+            if (smsApp) {
+                val from = if (s.dateKnown) s.time - NEAR_MS else s.time - 8 * DAY_MS
+                if (dao.countSmsText(tn, s.outgoing, from, s.time + 60_000 + NEAR_MS) > 0) continue
+            }
+            val existing = if (s.dateKnown) dao.findExact(app, chat.chat, mk, tn)
+            else dao.findSimilar(app, chat.chat, tn, hhmm, weekAgoKey)
+            if (existing != null) continue
+            dao.insert(
+                Message(
+                    app = app, chat = chat.chat,
+                    sender = if (s.outgoing) null else s.sender ?: if (isGroup) null else chat.chat,
+                    text = text, textNorm = tn, sentAt = s.time, notifTs = null, minuteKey = mk, source = "screen",
+                    isGroup = isGroup, savedAt = System.currentTimeMillis(),
+                    dedupeKey = "screen|${if (s.outgoing) "out" else "in"}|" + key(app, chat.chat, mk, tn),
+                    pkg = chat.pkg, outgoing = s.outgoing,
+                )
+            )
+        }
+    }
+
     private suspend fun markDeletedFromNotification(n: NotifMessage) {
         // WhatsApp keeps the original timestamp when it swaps the text for "This message was deleted".
         val target = dao.findByNotifTs(n.app, n.chat, n.timestamp)
@@ -177,6 +221,7 @@ class MessageStore(private val context: Context, private val dao: RecoDao) {
         const val SMS_APP = "SMS"
         /** Same text within this window counts as the same SMS. */
         const val NEAR_MS = 3 * 60 * 1000L
+        private const val DAY_MS = 24L * 60 * 60 * 1000
     }
 
     private fun key(app: String, chat: String, mk: String, tn: String) = "$app|${Text.norm(chat)}|$mk|$tn"

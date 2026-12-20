@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reco only listens to these chat apps, and only reads the chat that is on screen. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewScrolled"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/screen_reader_description"
+    android:notificationTimeout="400"
+    android:packageNames="com.whatsapp,com.whatsapp.w4b,org.telegram.messenger,com.instagram.android,com.facebook.orca,org.thoughtcrime.securesms,com.samsung.android.messaging,com.google.android.apps.messaging" />

@@ -2,4 +2,5 @@
 <paths>
     <files-path name="media" path="media/" />
     <files-path name="exports" path="exports/" />
+    <files-path name="screen_layouts" path="screen_layouts/" />
 </paths>

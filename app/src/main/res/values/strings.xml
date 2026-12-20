@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Reco</string>
+    <string name="screen_reader_description">Reco saves the messages shown on screen when you open a chat in WhatsApp, Telegram, Instagram, Messenger, Signal or Messages, so chats you read in the app are kept too. It reads only those apps, and everything stays on this phone.</string>
 </resources>

@@ -37,6 +37,15 @@ object Permissions {
 
     val SMS = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
 
+    /** Reco's screen reader is switched on in Accessibility settings. */
+    fun screenReader(ctx: Context): Boolean {
+        val on = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = android.content.ComponentName(ctx, com.haloapps.reco.capture.ScreenReaderService::class.java)
+        return on.split(':').any { android.content.ComponentName.unflattenFromString(it) == me }
+    }
+
+    fun accessibilityIntent() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+
     fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 
     fun mediaAccessIntent(ctx: Context): Intent =

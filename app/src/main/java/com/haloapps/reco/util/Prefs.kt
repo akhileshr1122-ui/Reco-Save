@@ -27,6 +27,11 @@ class Prefs(context: Context) {
         get() = sp.getLong("sms_synced_until", 0L)
         set(v) = sp.edit().putLong("sms_synced_until", v).apply()
 
+    /** While now is before this time, the screen reader keeps a copy of each chat app's layout. */
+    var layoutRecordUntil: Long
+        get() = sp.getLong("layout_record_until", 0L)
+        set(v) = sp.edit().putLong("layout_record_until", v).apply()
+
     var setupSeen: Boolean
         get() = sp.getBoolean("setup_seen", false)
         set(v) = sp.edit().putBoolean("setup_seen", v).apply()
