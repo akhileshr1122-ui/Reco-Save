@@ -7,4 +7,4 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/screen_reader_description"
     android:notificationTimeout="400"
-    android:packageNames="com.whatsapp,com.whatsapp.w4b,org.telegram.messenger,com.instagram.android,com.facebook.orca,org.thoughtcrime.securesms,com.samsung.android.messaging,com.google.android.apps.messaging" />
+    android:packageNames="com.whatsapp,com.whatsapp.w4b,org.telegram.messenger,com.instagram.android,com.facebook.orca,com.facebook.katana,com.facebook.lite,com.microsoft.teams,org.thoughtcrime.securesms,com.samsung.android.messaging,com.google.android.apps.messaging" />

@@ -15,6 +15,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +58,15 @@ fun MoreScreen(vm: RecoViewModel) {
     var smsBlocked by remember { mutableStateOf(false) }
     val screenOn = remember(refresh) { Permissions.screenReader(ctx) }
     var recording by remember(refresh) { mutableStateOf(System.currentTimeMillis() < vm.prefs.layoutRecordUntil) }
+    // Recording stops by itself after 2 minutes: flip the switch back when it does.
+    LaunchedEffect(recording) {
+        if (recording) {
+            val left = vm.prefs.layoutRecordUntil - System.currentTimeMillis()
+            if (left > 0) delay(left)
+            recording = false
+        }
+    }
+    val scope = rememberCoroutineScope()
 
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -82,6 +95,10 @@ fun MoreScreen(vm: RecoViewModel) {
     val mediaCount by vm.mediaCount.collectAsState()
 
     fun open(i: Intent) = runCatching { ctx.startActivity(i) }
+    /** Opens a Settings page and says which switch to use there. */
+    fun openTo(i: Intent, hint: String) {
+        if (open(i).isSuccess) android.widget.Toast.makeText(ctx, hint, android.widget.Toast.LENGTH_LONG).show()
+    }
     val tiramisu = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
 
     Column(Modifier.fillMaxSize().background(Reco.Grouped).verticalScroll(rememberScrollState())) {
@@ -89,10 +106,16 @@ fun MoreScreen(vm: RecoViewModel) {
 
         SectionHeader("Text messages")
         Section {
-            PermissionRow("Read text messages", "Saves every SMS, including OTP codes, and your whole inbox.", smsOk) {
+            PermissionRow(
+                "Read text messages", "Saves every SMS, including OTP codes, and your whole inbox.", smsOk,
+                onTurnOff = { openTo(Permissions.appInfoIntent(ctx), "Tap Permissions → SMS → Don't allow.") },
+            ) {
                 smsLauncher.launch(Permissions.SMS)
             }
-            PermissionRow("Contact names", "Shows names instead of numbers. Optional.", contactsOk, divider = smsBlocked && !smsOk) {
+            PermissionRow(
+                "Contact names", "Shows names instead of numbers. Optional.", contactsOk, divider = smsBlocked && !smsOk,
+                onTurnOff = { openTo(Permissions.appInfoIntent(ctx), "Tap Permissions → Contacts → Don't allow.") },
+            ) {
                 contactsLauncher.launch(android.Manifest.permission.READ_CONTACTS)
             }
             if (smsBlocked && !smsOk) {
@@ -100,47 +123,72 @@ fun MoreScreen(vm: RecoViewModel) {
             }
         }
         SectionFooter(
-            if (smsBlocked && !smsOk) "Android blocked this because Reco wasn't installed from the Play Store. In App info, tap ⋮ (top right) → Allow restricted settings, then come back and tap Turn On again."
+            if (smsBlocked && !smsOk) "Android blocked this because Reco wasn't installed from the Play Store. In App info, tap ⋮ (top right) → Allow restricted settings, then come back and switch it on again."
             else "Android hides OTP codes from notifications, so Reco reads texts straight from your inbox. Everything stays on this phone."
         )
 
         SectionHeader("Chats on screen")
         Section {
             PermissionRow(
-                "Read open chats", "Saves messages you read inside WhatsApp, Telegram, Instagram and more, plus your replies.",
-                screenOn, divider = screenOn,
+                "Read open chats", "Saves messages you read inside WhatsApp, Instagram, Facebook, Teams and more, plus your replies.",
+                screenOn,
+                onTurnOff = {
+                    if (com.haloapps.reco.capture.ScreenReaderService.turnOff()) {
+                        scope.launch { delay(400); refresh++ }
+                    } else {
+                        openTo(Permissions.accessibilityIntent(), "Tap Installed apps → Reco → turn it off.")
+                    }
+                },
             ) { open(Permissions.accessibilityIntent()) }
-            if (screenOn) {
-                SettingRow(
-                    if (recording) "Recording layouts… open each chat app" else "Record app layouts (2 min)",
-                    titleColor = Reco.Blue,
-                    onClick = {
-                        vm.prefs.layoutRecordUntil = System.currentTimeMillis() + 2 * 60 * 1000L
-                        recording = true
-                    },
-                )
-                SettingRow("Share recorded layouts", titleColor = Reco.Blue, divider = false, onClick = { shareLayouts(ctx) })
-            }
+            SettingRow(
+                "Record app layouts",
+                if (recording) "Recording… open a chat in each app. Stops by itself after 2 minutes."
+                else "Keeps each chat app's screen and notifications for 2 minutes.",
+                trailing = {
+                    IosSwitch(recording) { on ->
+                        if (on) {
+                            clearLayouts(ctx)
+                            vm.prefs.layoutRecordUntil = System.currentTimeMillis() + 2 * 60 * 1000L
+                        } else {
+                            vm.prefs.layoutRecordUntil = 0L
+                        }
+                        recording = on
+                    }
+                },
+            )
+            SettingRow("Share recorded layouts", titleColor = Reco.Blue, divider = false, onClick = { shareLayouts(ctx) })
         }
         SectionFooter(
-            if (screenOn) "Open a chat and scroll up to save older messages. If an app's chats don't appear in Reco, record its layout and share it so the reader can be tuned. Layouts include the messages on screen; they stay on this phone unless you share them."
+            if (screenOn) "Open a chat and scroll up to save older messages. If an app's chats don't appear in Reco, switch on Record app layouts, open a chat in that app, then share the layouts so the reader can be tuned. They include the messages on screen and stay on this phone unless you share them."
             else "Turn on: Settings → Accessibility → Installed apps → Reco. If it's greyed out, open App info → ⋮ → Allow restricted settings first."
         )
 
         SectionHeader("Setup")
         Section {
-            PermissionRow("Notification access", "Saves messages from your chat apps. The main switch.", notif) {
+            PermissionRow(
+                "Notification access", "Saves messages from your chat apps. The main switch.", notif,
+                onTurnOff = { openTo(Permissions.notificationAccessDetailIntent(ctx), "Turn off Reco's notification access.") },
+            ) {
                 open(Permissions.notificationAccessIntent())
             }
             if (tiramisu) {
-                PermissionRow("Show alerts", "Tells you when a saved message is deleted.", post) {
+                PermissionRow(
+                    "Show alerts", "Tells you when a saved message is deleted.", post,
+                    onTurnOff = { openTo(Permissions.appNotificationSettingsIntent(ctx), "Turn off Allow notifications.") },
+                ) {
                     postLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
-            PermissionRow("All files access", "Keeps copies of WhatsApp photos, videos and voice notes.", mediaOk) {
+            PermissionRow(
+                "All files access", "Keeps copies of WhatsApp photos, videos and voice notes.", mediaOk,
+                onTurnOff = { openTo(Permissions.mediaAccessIntent(ctx), "Turn off Allow access to manage all files.") },
+            ) {
                 open(Permissions.mediaAccessIntent(ctx))
             }
-            PermissionRow("Run in background", "Stops Android pausing Reco, so nothing is missed.", battery, divider = false) {
+            PermissionRow(
+                "Run in background", "Stops Android pausing Reco, so nothing is missed.", battery, divider = false,
+                onTurnOff = { openTo(Permissions.appInfoIntent(ctx), "Tap Battery → Optimized.") },
+            ) {
                 open(Permissions.batteryIntent(ctx))
             }
         }
@@ -210,12 +258,18 @@ fun MoreScreen(vm: RecoViewModel) {
     }
 }
 
+/** Starts a recording afresh, so old layouts don't get mixed in with the new ones. */
+private fun clearLayouts(ctx: android.content.Context) {
+    val dir = java.io.File(ctx.filesDir, com.haloapps.reco.capture.ScreenReaderService.LAYOUT_DIR)
+    dir.listFiles()?.forEach { runCatching { it.delete() } }
+}
+
 /** Shares the recorded screen layouts (one text file per chat app). */
 private fun shareLayouts(ctx: android.content.Context) {
     val dir = java.io.File(ctx.filesDir, com.haloapps.reco.capture.ScreenReaderService.LAYOUT_DIR)
     val files = dir.listFiles()?.filter { it.isFile && it.length() > 0 }.orEmpty()
     if (files.isEmpty()) {
-        android.widget.Toast.makeText(ctx, "No layouts yet. Tap Record, then open a chat in each app.", android.widget.Toast.LENGTH_LONG).show()
+        android.widget.Toast.makeText(ctx, "No layouts yet. Switch on Record app layouts, then open a chat in each app.", android.widget.Toast.LENGTH_LONG).show()
         return
     }
     val uris = ArrayList(files.map { androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", it) })

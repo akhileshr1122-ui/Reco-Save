@@ -24,6 +24,7 @@ class ScreenReaderService : AccessibilityService() {
     override fun onServiceConnected() {
         thread = HandlerThread("reco-screen").apply { start() }
         worker = Handler(thread.looper)
+        instance = this
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -42,29 +43,43 @@ class ScreenReaderService : AccessibilityService() {
         val bounds = Rect().also { root.getBoundsInScreen(it) }
         val app = RecoApp.instance
 
-        if (System.currentTimeMillis() < app.prefs.layoutRecordUntil) saveLayout(pkg, root)
+        if (System.currentTimeMillis() < app.prefs.layoutRecordUntil) saveLayout(pkg, root, bounds.bottom)
 
         val chat = runCatching { ScreenParser.parse(root, pkg, bounds.right, bounds.bottom) }.getOrNull() ?: return
         val label = Packages.label(this, pkg)
         app.appScope.launch { app.store.saveScreen(label, chat) }
     }
 
-    /** Keeps the newest screen layout per app, so the reader can be tuned to that app. */
-    private fun saveLayout(pkg: String, root: android.view.accessibility.AccessibilityNodeInfo) {
+    /**
+     * Keeps the newest layout of each app's open chat (a screen with a typing box) and, separately,
+     * of its other screens (chat list and so on), so leaving a chat for the list doesn't overwrite
+     * the chat layout the reader needs.
+     */
+    private fun saveLayout(pkg: String, root: android.view.accessibility.AccessibilityNodeInfo, height: Int) {
         runCatching {
             val dir = File(filesDir, LAYOUT_DIR).apply { mkdirs() }
-            File(dir, "$pkg.txt").writeText(ScreenParser.dump(root))
+            val kind = if (ScreenParser.hasTypingBox(root, height)) "chat" else "other"
+            File(dir, "$pkg-$kind.txt").writeText(ScreenParser.dump(root))
         }
     }
 
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         if (::thread.isInitialized) thread.quitSafely()
         super.onDestroy()
     }
 
     companion object {
+        @Volatile private var instance: ScreenReaderService? = null
+
+        /** Switches the screen reader off from inside Reco. False if it isn't running. */
+        fun turnOff(): Boolean {
+            val s = instance ?: return false
+            return runCatching { s.disableSelf(); instance = null; true }.getOrDefault(false)
+        }
+
         private const val SETTLE_MS = 700L
         const val LAYOUT_DIR = "screen_layouts"
     }

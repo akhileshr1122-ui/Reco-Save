@@ -46,6 +46,18 @@ object ScreenParser {
         "end-to-end encrypted", "last seen", "tap here for", "click here for", "created group", "added you",
         "joined using", "changed the group", "changed this group", "security code", "changed their phone",
         "disappearing messages", "is typing", "are typing", "recording audio",
+        // Instagram / Messenger labels around bubbles
+        "seen by", "you replied to", "replied to you", "replied to themselves", "replied to their own",
+        "you sent an attachment", "sent an attachment", "liked a message", "tap to view",
+    )
+
+    /** "Asha reacted ❤️ to your message" */
+    private val reaction = Regex("^.{0,60} reacted .{0,12} to (your|a|their|his|her) message\\.?$")
+
+    /** Read receipts and presence ("Seen", "Seen 5m ago", "Delivered", "Active now"). */
+    private val status = Regex(
+        "^(seen|sent|delivered|read|active|active now|online)" +
+            "( just now| now| yesterday| \\d{1,3}\\s?(s|m|h|d|w|min|mins|minutes?|hr|hrs|hours?|days?|weeks?)( ago)?)?\\.?$",
     )
 
     private const val WA_TITLE = "id/conversation_contact_name"
@@ -67,11 +79,18 @@ object ScreenParser {
         val content = all.filter { it.r.top >= contentTop && it.r.bottom <= contentBottom + 4 && it.r.height() > 0 }
             .sortedWith(compareBy({ it.r.top }, { it.r.left }))
 
+        fun centred(n: N) = kotlin.math.abs(n.r.centerX() - width / 2) < width * 0.12
+
         // Date dividers: centred text that reads as a date.
         val dividers = content.mapNotNull { n ->
-            val centred = kotlin.math.abs(n.r.centerX() - width / 2) < width * 0.12
-            if (centred) parseDate(n.text)?.let { n.r.top to it } else null
+            if (centred(n)) parseDate(n.text)?.let { n.r.top to it } else null
         }
+        // Instagram and Messenger show no time in each bubble. They put a centred divider with a date
+        // and time ("Today 5:43 PM", "FRI AT 3:12 PM") above each run of messages instead.
+        val stamps = content.mapNotNull { n ->
+            if (centred(n)) parseDateTime(n.text)?.let { Triple(n, it.first, it.second) } else null
+        }
+        val stampNodes = stamps.map { it.first }.toSet()
 
         // Message texts, grouped by the bubble around them.
         val byBubble = LinkedHashMap<String, Pair<Rect, MutableList<N>>>()
@@ -79,6 +98,7 @@ object ScreenParser {
         for (n in content) {
             if (n.cls.contains("Button") || n.cls.contains("EditText") || n.cls.contains("Image")) continue
             val t = n.text.trim()
+            if (n in stampNodes) continue
             if (timeRe.matches(t)) { timeNodes += n; continue }
             if (isChrome(t) || duration.matches(t) || parseDate(t) != null) continue
             val b = bubbleOf(n, width)
@@ -97,18 +117,30 @@ object ScreenParser {
             var timeText = times.maxByOrNull { it.r.bottom }?.text?.trim()
             if (timeText == null) {
                 // Some apps put the time inside the message's own text ("Hi, 6:44 PM, Read").
-                val m = trailingTime.find(text) ?: continue
-                text = m.groupValues[1].trim().trimEnd(',').trim()
-                timeText = m.groupValues[2].trim()
+                val m = trailingTime.find(text)
+                if (m != null) {
+                    text = m.groupValues[1].trim().trimEnd(',').trim()
+                    timeText = m.groupValues[2].trim()
+                }
             }
             if (text.isEmpty()) continue
 
             // Your messages hug the right edge; theirs sit on the left (sometimes after a profile photo).
             val outgoing = (width - bubble.right) < bubble.left
-            val day = dividers.lastOrNull { it.first <= bubble.top }?.second
-            val ts = toEpoch(timeText, day) ?: continue
+            val ts: Long
+            val dateKnown: Boolean
+            if (timeText != null) {
+                val day = dividers.lastOrNull { it.first <= bubble.top }?.second
+                ts = toEpoch(timeText, day) ?: continue
+                dateKnown = day != null
+            } else {
+                // No time in the bubble: use the newest date-and-time divider above it.
+                val stamp = stamps.lastOrNull { it.first.r.top <= bubble.top } ?: continue
+                ts = stamp.second
+                dateKnown = stamp.third
+            }
             out += ScreenMessage(
-                text = text, time = ts, dateKnown = day != null, outgoing = outgoing,
+                text = text, time = ts, dateKnown = dateKnown, outgoing = outgoing,
                 sender = if (outgoing) null else senderNode?.text?.trim()?.takeIf { it.isNotEmpty() },
             )
         }
@@ -182,7 +214,8 @@ object ScreenParser {
 
     private fun isChrome(t: String): Boolean {
         val n = Text.norm(t)
-        return n.isEmpty() || n in chromeExact || chromeContains.any { n.contains(it) } || unread.matches(n)
+        return n.isEmpty() || n in chromeExact || chromeContains.any { n.contains(it) } || unread.matches(n) ||
+            status.matches(n) || reaction.matches(n)
     }
 
     private val datePatterns = listOf(
@@ -228,6 +261,37 @@ object ScreenParser {
             return startOfDay(c.timeInMillis)
         }
         return null
+    }
+
+    /** True when the screen has a typing box in its lower half, the sign of an open chat. */
+    fun hasTypingBox(root: AccessibilityNodeInfo, height: Int): Boolean {
+        val all = ArrayList<N>()
+        collect(root, all, 0)
+        return all.any { it.node.isEditable && it.r.top > height * 0.5 } || findEditable(root, height) != null
+    }
+
+    private val dividerTime = Regex(
+        "^(.*?)[,\\s]*(?:\\bat\\s+)?(\\d{1,2}[:.]\\d{2}(?:\\s*[AaPp]\\.?\\s?[Mm]\\.?)?)$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * A divider with a date and a time ("Today 5:43 PM", "Yesterday at 9:02 PM", "FRI AT 3:12 PM",
+     * "Dec 13, 2026, 4:05 PM"): its time, and whether its day was named. A time alone means today.
+     * Called from one thread only.
+     */
+    fun parseDateTime(raw: String): Pair<Long, Boolean>? {
+        val t = Text.clean(raw)
+        if (t.isEmpty() || t.length > 40) return null
+        val m = dividerTime.matchEntire(t) ?: return null
+        val dayPart = m.groupValues[1].trim().trimEnd(',').trim()
+            .replace(Regex("\\s+at$", RegexOption.IGNORE_CASE), "").trim()
+        if (dayPart.isEmpty()) {
+            // A bare time is a bubble's own time in most apps; only a centred one is a divider.
+            return toEpoch(m.groupValues[2], null)?.let { it to false }
+        }
+        val day = parseDate(dayPart) ?: return null
+        return toEpoch(m.groupValues[2], day)?.let { it to true }
     }
 
     private fun toEpoch(time: String, day: Long?): Long? {

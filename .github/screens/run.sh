@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Installs the debug build on the emulator, turns its permissions on, posts a test chat
+# notification, and screenshots the screens this change touches.
+set -u
+PKG=com.haloapps.reco
+mkdir -p shots
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+shot() { sleep 1.5; adb exec-out screencap -p > "shots/$1.png"; echo "shot $1"; }
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1; }
+tap_text() { dump; local xy; xy=$(python3 .github/screens/find.py ui.xml "$1") || { echo "not found: $1"; return 1; }; adb shell input tap $xy; }
+tap_switch() { dump; local xy; xy=$(python3 .github/screens/find.py ui.xml --switch "$1") || { echo "switch not found: $1"; return 1; }; adb shell input tap $xy; }
+# Scrolls More down until the text is on screen, then a little more so it isn't under the tab bar.
+scroll_to() {
+  for i in $(seq 1 12); do
+    dump
+    if python3 .github/screens/find.py ui.xml "$1" >/dev/null; then
+      read -r _ y < <(python3 .github/screens/find.py ui.xml "$1")
+      if [ "$y" -gt 600 ] && [ "$y" -lt 1700 ]; then return 0; fi
+      if [ "$y" -ge 1700 ]; then adb shell input swipe 540 1700 540 1200 400; else adb shell input swipe 540 900 540 1400 400; fi
+    else
+      adb shell input swipe 540 1800 540 700 400
+    fi
+    sleep 0.6
+  done
+  return 1
+}
+
+# Permissions on, as on Akilesh's phone.
+for p in android.permission.READ_SMS android.permission.RECEIVE_SMS android.permission.READ_CONTACTS android.permission.POST_NOTIFICATIONS; do
+  adb shell pm grant $PKG $p || true
+done
+adb shell cmd notification allow_listener $PKG/$PKG.capture.WhatsAppNotificationListener || true
+adb shell settings put secure enabled_accessibility_services $PKG/$PKG.capture.ScreenReaderService
+adb shell settings put secure accessibility_enabled 1
+
+adb shell am start -W -n $PKG/.ui.MainActivity
+sleep 3
+
+# A chat notification, to check saving end to end (posted by the shell, in MessagingStyle).
+adb shell cmd notification post -S messaging --conversation "Test chat" --message "Asha:Saved from a notification" reco_test "Saved from a notification" || true
+sleep 3
+shot 01-chats-after-test-notification
+
+tap_text "More"; sleep 1
+shot 02-more-top
+scroll_to "Read open chats"; shot 03-chats-on-screen-all-on
+
+tap_switch "Record app layouts"; sleep 1
+shot 04-recording-on
+tap_switch "Record app layouts"; sleep 1
+shot 05-recording-stopped
+
+tap_switch "Read open chats"; sleep 2
+shot 06-read-open-chats-switched-off
+
+scroll_to "Notification access"; shot 07-setup-all-on
+tap_switch "Notification access"; sleep 2
+shot 08-notification-access-off-opens-settings
+adb shell input keyevent KEYCODE_BACK; sleep 1
+scroll_to "Run in background"; shot 09-setup-bottom
+echo done

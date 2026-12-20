@@ -305,15 +305,23 @@ fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     )
 }
 
-/** Setup step: green "On" when done, blue "Turn On" when not. */
+/**
+ * A permission Reco needs, as a switch that works both ways: switching it on asks for it, switching
+ * it off takes you to where Android lets you take it back. The switch shows what Android reports,
+ * so it only moves once the change is made.
+ */
 @Composable
-fun PermissionRow(title: String, body: String, granted: Boolean, divider: Boolean = true, onAction: () -> Unit) {
+fun PermissionRow(
+    title: String,
+    body: String,
+    granted: Boolean,
+    divider: Boolean = true,
+    onTurnOff: () -> Unit,
+    onTurnOn: () -> Unit,
+) {
     SettingRow(
         title = title, subtitle = body, divider = divider,
-        onClick = if (granted) null else onAction,
-        trailing = {
-            if (granted) Text("On", fontSize = 17.sp, color = Reco.Green, fontWeight = FontWeight.Medium)
-            else Text("Turn On", fontSize = 17.sp, color = Reco.Blue, fontWeight = FontWeight.Medium)
-        },
+        onClick = { if (granted) onTurnOff() else onTurnOn() },
+        trailing = { IosSwitch(granted) { on -> if (on) onTurnOn() else onTurnOff() } },
     )
 }

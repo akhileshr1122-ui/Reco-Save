@@ -28,6 +28,8 @@ object Packages {
         "org.thoughtcrime.securesms" to "Signal",
         "com.instagram.android" to "Instagram",
         "com.facebook.orca" to "Messenger",
+        "com.facebook.katana" to "Facebook",
+        "com.facebook.lite" to "Facebook Lite",
         "com.snapchat.android" to "Snapchat",
         "com.discord" to "Discord",
         "com.Slack" to "Slack",
@@ -49,7 +51,24 @@ object Packages {
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
 
+    const val INSTAGRAM = "com.instagram.android"
+    const val MESSENGER = "com.facebook.orca"
+    const val FACEBOOK = "com.facebook.katana"
+    const val FACEBOOK_LITE = "com.facebook.lite"
+    const val TEAMS = "com.microsoft.teams"
+
     fun isWhatsApp(pkg: String?) = pkg != null && pkg in ALL
+
+    /**
+     * Chat apps whose plain (non-MessagingStyle) notifications are read too, even when the app
+     * doesn't mark them as messages. Instagram also posts likes and follows, so for Instagram only
+     * its Direct notifications count, and for Facebook only its chat notifications
+     * (see WhatsAppNotificationListener).
+     */
+    val PLAIN_CHAT = setOf(
+        INSTAGRAM, MESSENGER, "com.facebook.mlite", "org.telegram.messenger", "org.thoughtcrime.securesms",
+        "jp.naver.line.android", "com.viber.voip", TEAMS,
+    )
 }
 
 object Text {

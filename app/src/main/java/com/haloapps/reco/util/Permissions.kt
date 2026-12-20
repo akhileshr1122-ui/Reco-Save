@@ -48,6 +48,22 @@ object Permissions {
 
     fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 
+    /** Reco's own notification access page (Android 11+), where it can be switched off. */
+    fun notificationAccessDetailIntent(ctx: Context): Intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                android.content.ComponentName(ctx, com.haloapps.reco.capture.WhatsAppNotificationListener::class.java)
+                    .flattenToString(),
+            )
+        } else notificationAccessIntent()
+
+    /** Reco's notification settings, where its alerts can be switched off. */
+    fun appNotificationSettingsIntent(ctx: Context): Intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+        else appInfoIntent(ctx)
+
     fun mediaAccessIntent(ctx: Context): Intent =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
             Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
