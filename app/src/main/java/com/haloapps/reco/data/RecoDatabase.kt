@@ -12,12 +12,13 @@ abstract class RecoDatabase : RoomDatabase() {
     abstract fun dao(): RecoDao
 
     companion object {
-        /** v2: messages from every app (pkg) and edited messages. Keeps everything already saved. */
+        /** v2: messages from every app (pkg), SMS inbox (outgoing) and edited messages. Keeps everything already saved. */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE messages ADD COLUMN pkg TEXT")
                 db.execSQL("ALTER TABLE messages ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE messages ADD COLUMN originalText TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN outgoing INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("UPDATE messages SET pkg = 'com.whatsapp' WHERE app = 'WhatsApp'")
                 db.execSQL("UPDATE messages SET pkg = 'com.whatsapp.w4b' WHERE app = 'Business'")
             }

@@ -47,6 +47,27 @@ interface RecoDao {
     )
     suspend fun markEdited(id: Long, text: String, tn: String, key: String)
 
+    /** The same text already saved from the SMS inbox, a few minutes either side. */
+    @Query(
+        """SELECT * FROM messages WHERE source = 'sms' AND chat = :chat AND textNorm = :tn
+           AND outgoing = :out AND sentAt BETWEEN :from AND :to LIMIT 1"""
+    )
+    suspend fun findSmsNear(chat: String, tn: String, out: Boolean, from: Long, to: Long): Message?
+
+    /** Any SMS with this text near this time: the notification copy of it is a duplicate. */
+    @Query(
+        """SELECT COUNT(*) FROM messages WHERE source = 'sms' AND textNorm = :tn AND sentAt BETWEEN :from AND :to
+           AND (chat = :chat OR length(textNorm) >= 12)"""
+    )
+    suspend fun countSmsNear(chat: String, tn: String, from: Long, to: Long): Int
+
+    /** Removes notification copies of a text that is now saved from the SMS inbox. */
+    @Query(
+        """DELETE FROM messages WHERE source = 'notification' AND pkg IN (:pkgs) AND textNorm = :tn
+           AND sentAt BETWEEN :from AND :to AND deleted = 0 AND (chat = :chat OR length(textNorm) >= 12)"""
+    )
+    suspend fun deleteNotificationCopies(pkgs: List<String>, chat: String, tn: String, from: Long, to: Long)
+
     @Query("UPDATE messages SET deleted = 1, deletedAt = :at WHERE id = :id AND deleted = 0")
     suspend fun markDeleted(id: Long, at: Long): Int
 
@@ -64,7 +85,9 @@ interface RecoDao {
              ORDER BY m2.sentAt DESC, m2.id DESC LIMIT 1) AS lastText,
            (SELECT m3.sender FROM messages m3 WHERE m3.app = m.app AND m3.chat = m.chat
              ORDER BY m3.sentAt DESC, m3.id DESC LIMIT 1) AS lastSender,
-           MAX(isGroup) AS isGroup
+           MAX(isGroup) AS isGroup,
+           (SELECT m4.outgoing FROM messages m4 WHERE m4.app = m.app AND m4.chat = m.chat
+             ORDER BY m4.sentAt DESC, m4.id DESC LIMIT 1) AS lastOutgoing
            FROM messages m GROUP BY app, chat ORDER BY lastAt DESC"""
     )
     fun chats(): Flow<List<ChatSummary>>
@@ -80,6 +103,9 @@ interface RecoDao {
            OR sender LIKE '%' || :q || '%' ORDER BY sentAt DESC LIMIT 300"""
     )
     fun search(q: String): Flow<List<Message>>
+
+    @Query("SELECT * FROM messages WHERE outgoing = 0 ORDER BY sentAt DESC, id DESC LIMIT 30")
+    fun latestIncoming(): Flow<List<Message>>
 
     @Query("SELECT DISTINCT pkg FROM messages WHERE pkg IS NOT NULL")
     fun savedPackages(): Flow<List<String>>

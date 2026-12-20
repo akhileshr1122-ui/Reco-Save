@@ -73,6 +73,12 @@ class RecoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Newest incoming messages, used for the "Latest code" card. */
+    val latestIncoming: StateFlow<List<Message>> =
+        dao.latestIncoming().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun syncSms() = appCtx.sms.syncSoon(0)
+
     private val query = MutableStateFlow("")
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

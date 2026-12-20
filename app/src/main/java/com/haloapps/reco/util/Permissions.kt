@@ -27,6 +27,16 @@ object Permissions {
     fun batteryUnrestricted(ctx: Context): Boolean =
         (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName)
 
+    fun smsAccess(ctx: Context): Boolean =
+        granted(ctx, Manifest.permission.READ_SMS) && granted(ctx, Manifest.permission.RECEIVE_SMS)
+
+    fun contactsAccess(ctx: Context): Boolean = granted(ctx, Manifest.permission.READ_CONTACTS)
+
+    private fun granted(ctx: Context, p: String) =
+        ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
+
+    val SMS = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
+
     fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 
     fun mediaAccessIntent(ctx: Context): Intent =

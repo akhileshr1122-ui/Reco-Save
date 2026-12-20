@@ -3,6 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Reads the SMS inbox: Android 15+ hides OTP codes from notification readers. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- Optional: shows contact names instead of numbers for texts. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Personal app: lets Reco show each chat app's name and icon and list them in More. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -46,6 +51,16 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Saves each text the moment it arrives. -->
+        <receiver
+            android:name=".capture.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

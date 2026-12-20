@@ -42,6 +42,8 @@ data class Message(
     @ColumnInfo(defaultValue = "0") val edited: Boolean = false,
     /** Text before the first edit. */
     val originalText: String? = null,
+    /** A text you sent (from the SMS inbox). */
+    @ColumnInfo(defaultValue = "0") val outgoing: Boolean = false,
 )
 
 @Entity(
@@ -74,4 +76,5 @@ data class ChatSummary(
     val lastText: String?,
     val lastSender: String? = null,
     val isGroup: Boolean = false,
+    val lastOutgoing: Boolean = false,
 )

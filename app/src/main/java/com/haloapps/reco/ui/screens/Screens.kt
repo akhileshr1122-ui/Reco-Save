@@ -45,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,9 +59,36 @@ import com.haloapps.reco.data.MediaItem
 import com.haloapps.reco.data.Message
 import com.haloapps.reco.ui.RecoViewModel
 import com.haloapps.reco.ui.theme.Reco
+import com.haloapps.reco.util.Otp
 import java.io.File
 
 private const val GAP_MS = 15 * 60 * 1000L
+private const val CODE_FRESH_MS = 30 * 60 * 1000L
+
+/** Pinned at the top of Chats for 30 minutes after a code arrives. */
+@Composable
+private fun LatestCodeCard(m: Message, code: String, onOpen: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(code) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(Reco.Grouped).clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("LATEST CODE · ${formatTime(m.sentAt)}", fontSize = 12.sp, color = Reco.Secondary, fontWeight = FontWeight.Medium)
+            Text(code, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Reco.Label, letterSpacing = 3.sp)
+            Text(m.chat, fontSize = 13.sp, color = Reco.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(
+            if (copied) "Copied" else "Copy",
+            color = Reco.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (copied) Reco.Green else Reco.Blue)
+                .clickable { clipboard.setText(AnnotatedString(code)); copied = true }
+                .padding(horizontal = 18.dp, vertical = 9.dp),
+        )
+    }
+}
 
 /* ----------------------------- Chats ----------------------------- */
 
@@ -67,6 +96,12 @@ private const val GAP_MS = 15 * 60 * 1000L
 fun ChatsScreen(vm: RecoViewModel, onOpen: (String, String) -> Unit) {
     val chats by vm.chats.collectAsStateWithLifecycle()
     val results by vm.searchResults.collectAsStateWithLifecycle()
+    val latest by vm.latestIncoming.collectAsStateWithLifecycle()
+    val latestCode = remember(latest) {
+        val cutoff = System.currentTimeMillis() - CODE_FRESH_MS
+        latest.asSequence().filter { it.sentAt >= cutoff }
+            .mapNotNull { m -> Otp.find(m.text)?.let { m to it } }.firstOrNull()
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -77,6 +112,7 @@ fun ChatsScreen(vm: RecoViewModel, onOpen: (String, String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().background(Reco.White)) {
         item { LargeTitle("Reco") }
         item { SearchPill(query) { query = it; vm.setQuery(it) } }
+        latestCode?.let { (m, code) -> item(key = "otp") { LatestCodeCard(m, code) { onOpen(m.app, m.chat) } } }
 
         if (query.isNotBlank()) {
             if (results.isEmpty()) item { EmptyState("No results", "Nothing saved matches \"${query.trim()}\".") }
@@ -120,7 +156,11 @@ private fun ChatRow(c: ChatSummary, onClick: () -> Unit) {
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.Top) {
                     Text(
-                        (if (c.isGroup && !c.lastSender.isNullOrEmpty()) "${c.lastSender}: " else "") + (c.lastText ?: ""),
+                        (when {
+                            c.lastOutgoing -> "You: "
+                            c.isGroup && !c.lastSender.isNullOrEmpty() -> "${c.lastSender}: "
+                            else -> ""
+                        }) + (c.lastText ?: ""),
                         fontSize = 15.sp, color = Reco.Secondary, lineHeight = 20.sp,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
@@ -188,8 +228,8 @@ fun ChatDetailScreen(vm: RecoViewModel, app: String, chat: String, onBack: () ->
                 val next = messages.getOrNull(i + 1)
                 val separator = prev == null || m.sentAt - prev.sentAt >= GAP_MS || formatDay(prev.sentAt) != formatDay(m.sentAt)
                 val nextBreaks = next == null || next.sentAt - m.sentAt >= GAP_MS ||
-                    formatDay(next.sentAt) != formatDay(m.sentAt) || next.sender != m.sender
-                val firstInRun = separator || prev?.sender != m.sender
+                    formatDay(next.sentAt) != formatDay(m.sentAt) || next.sender != m.sender || next.outgoing != m.outgoing
+                val firstInRun = separator || prev?.sender != m.sender || prev?.outgoing != m.outgoing
                 Column(Modifier.fillMaxWidth()) {
                     if (separator) {
                         Text(
@@ -201,13 +241,15 @@ fun ChatDetailScreen(vm: RecoViewModel, app: String, chat: String, onBack: () ->
                     } else {
                         Spacer(Modifier.height(2.dp))
                     }
-                    if (firstInRun && m.isGroup && !m.sender.isNullOrEmpty()) {
+                    if (firstInRun && m.isGroup && !m.outgoing && !m.sender.isNullOrEmpty()) {
                         Text(
                             m.sender, fontSize = 12.sp, color = Reco.Secondary,
                             modifier = Modifier.padding(start = 14.dp, bottom = 2.dp),
                         )
                     }
-                    Bubble(m, tail = nextBreaks)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
+                        Bubble(m, tail = nextBreaks)
+                    }
                 }
             }
         }
@@ -217,15 +259,29 @@ fun ChatDetailScreen(vm: RecoViewModel, app: String, chat: String, onBack: () ->
 @Composable
 private fun Bubble(m: Message, tail: Boolean) {
     var showOriginal by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = if (tail) 4.dp else 18.dp)
-    Column {
+    val out = m.outgoing
+    val shape = if (out) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = if (tail) 4.dp else 18.dp)
+    else RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = if (tail) 4.dp else 18.dp)
+    val code = remember(m.text, out) { if (out) null else Otp.find(m.text) }
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    Column(horizontalAlignment = if (out) Alignment.End else Alignment.Start) {
         Box(
             Modifier.widthIn(max = 290.dp).clip(shape)
-                .background(if (m.deleted) Reco.DeletedBubble else Reco.Bubble)
+                .background(if (m.deleted) Reco.DeletedBubble else if (out) Reco.Blue else Reco.Bubble)
                 .then(if (m.deleted) Modifier.border(1.dp, Reco.Red.copy(alpha = 0.35f), shape) else Modifier)
                 .padding(horizontal = 13.dp, vertical = 8.dp),
         ) {
-            Text(m.text, fontSize = 17.sp, color = Reco.Label, lineHeight = 22.sp)
+            Text(m.text, fontSize = 17.sp, color = if (out && !m.deleted) Reco.White else Reco.Label, lineHeight = 22.sp)
+        }
+        if (code != null) {
+            Text(
+                if (copied) "Copied $code" else "Copy code $code",
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (copied) Reco.Green else Reco.Blue,
+                modifier = Modifier.padding(start = 6.dp, top = 4.dp).clip(RoundedCornerShape(50)).background(Reco.Grouped)
+                    .clickable { clipboard.setText(AnnotatedString(code)); copied = true }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
         }
         if (m.deleted) {
             Text(

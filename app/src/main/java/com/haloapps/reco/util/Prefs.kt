@@ -22,6 +22,11 @@ class Prefs(context: Context) {
         blockedApps = if (enabled) blockedApps - pkg else blockedApps + pkg
     }
 
+    /** Newest SMS date already read from the inbox; 0 means the first full import has not run. */
+    var smsSyncedUntil: Long
+        get() = sp.getLong("sms_synced_until", 0L)
+        set(v) = sp.edit().putLong("sms_synced_until", v).apply()
+
     var setupSeen: Boolean
         get() = sp.getBoolean("setup_seen", false)
         set(v) = sp.edit().putBoolean("setup_seen", v).apply()

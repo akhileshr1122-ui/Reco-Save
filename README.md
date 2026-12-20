@@ -12,6 +12,7 @@ It does this entirely within what Android allows an ordinary app to do — it do
 | --- | --- |
 | **Notifications** | Every incoming message from any chat app, the moment it arrives. Switch apps on or off in **More → Apps to save**. WhatsApp re-posts a chat's notification with the full list of unread messages each time, so **every message in a bundle is saved**, not just the latest. |
 | **Deletions** | When a sender deletes a message, WhatsApp replaces the text in the notification but keeps the timestamp. Reco matches it to the copy it already saved, marks it **Deleted by sender**, and can alert you. |
+| **Text messages (SMS)** | Every SMS on the phone, read straight from the inbox — including **OTP codes**, which Android 15+ hides from notification readers. The first run imports your whole inbox; new texts are saved the moment they arrive, even if the messaging app later auto-deletes them. The newest code shows at the top of Chats with a Copy button. |
 | **Edits** | When a WhatsApp sender edits a message, Reco shows the new text and keeps the original. |
 | **Media** | Copies of received photos, videos and voice notes from WhatsApp's shared media folder, so a photo deleted "for everyone" stays on your phone. Reco also flags media whose original later disappears. |
 | **Chat export import** | You can bring in messages you already read inside WhatsApp (which never create a notification) by importing WhatsApp's own **Export chat** `.txt` file. See below. |
@@ -22,7 +23,9 @@ It does this entirely within what Android allows an ordinary app to do — it do
 - A message arriving while you have that chat open on screen makes **no notification**, so live capture misses it — import the chat export to fill those in.
 - It **cannot** recover messages from before it was installed, or messages **you** delete yourself.
 - "Deleted by sender" detection currently works for WhatsApp, which replaces the message in its notification. Other apps' messages are saved, but their deletions are not flagged.
-- SMS is saved from the messaging app's notifications; Reco does not read your SMS inbox.
+- SMS needs **Read text messages** in More. Because Reco is installed from an APK, Android may block it at first: open App info → ⋮ → **Allow restricted settings**, then turn it on again.
+- Picture/group texts (MMS) and RCS chats are not in the SMS inbox; Reco saves those from notifications.
+- Keep `targetSdk` at 35 or 36: apps targeting Android 17 (API 37) get OTP texts only after a 3-hour delay.
 - It is not affiliated with WhatsApp, Meta or any other app maker.
 
 ---
@@ -31,7 +34,8 @@ It does this entirely within what Android allows an ordinary app to do — it do
 
 Open Reco → **More**, and turn on:
 
-1. **Notification access** — the main switch. Without it, nothing is saved.
+1. **Read text messages** — saves every SMS, including OTP codes. (**Contact names** is optional.)
+1. **Notification access** — saves WhatsApp and other chat apps.
 2. **Show alerts** (Android 13+) — so Reco can notify you when a saved message is deleted.
 3. **All files access** — so Reco can keep copies of WhatsApp media.
 4. **Run in background** — so Android does not pause Reco and miss messages.

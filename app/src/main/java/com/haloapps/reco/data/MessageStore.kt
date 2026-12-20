@@ -3,6 +3,7 @@ package com.haloapps.reco.data
 import android.content.Context
 import com.haloapps.reco.capture.Alerts
 import com.haloapps.reco.util.Packages
+import com.haloapps.reco.util.Permissions
 import com.haloapps.reco.util.Text
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,6 +32,15 @@ data class ImportMessage(
     val isDeletedMarker: Boolean,
 )
 
+/** A text from the phone's SMS inbox (or straight from the network as it arrives). */
+data class SmsItem(
+    val chat: String,
+    val text: String,
+    val timestamp: Long,
+    val outgoing: Boolean,
+    val pkg: String?,
+)
+
 data class ImportResult(val added: Int, val deletedFlagged: Int, val skipped: Int)
 
 /**
@@ -41,9 +51,14 @@ class MessageStore(private val context: Context, private val dao: RecoDao) {
     private val lock = Mutex()
 
     suspend fun saveNotification(items: List<NotifMessage>) = lock.withLock {
+        val smsOn = Permissions.smsAccess(context)
         for (n in items) {
             val text = Text.clean(n.text)
             if (text.isEmpty() || Text.isNoise(text) || Text.isOwnDeletedMarker(text)) continue
+            // With SMS access on, texts are saved from the inbox; skip the notification copy of the same text.
+            if (smsOn && n.pkg in Packages.SMS_APPS &&
+                dao.countSmsNear(n.chat, Text.norm(text), n.timestamp - NEAR_MS, n.timestamp + NEAR_MS) > 0
+            ) continue
             if (Text.isDeletedMarker(text)) {
                 markDeletedFromNotification(n)
                 continue
@@ -73,6 +88,34 @@ class MessageStore(private val context: Context, private val dao: RecoDao) {
                 )
             )
         }
+    }
+
+    /** Saves texts from the SMS inbox. Returns how many were new. */
+    suspend fun saveSms(items: List<SmsItem>): Int = lock.withLock {
+        var added = 0
+        for (s in items) {
+            val text = Text.clean(s.text)
+            if (text.isEmpty()) continue
+            val tn = Text.norm(text)
+            val from = s.timestamp - NEAR_MS
+            val to = s.timestamp + NEAR_MS
+            if (dao.findSmsNear(s.chat, tn, s.outgoing, from, to) != null) continue
+            val mk = Text.minuteKey(s.timestamp)
+            val id = dao.insert(
+                Message(
+                    app = SMS_APP, chat = s.chat, sender = if (s.outgoing) null else s.chat, text = text, textNorm = tn,
+                    sentAt = s.timestamp, notifTs = null, minuteKey = mk, source = "sms", isGroup = false,
+                    savedAt = System.currentTimeMillis(),
+                    dedupeKey = "sms|${if (s.outgoing) "out" else "in"}|${Text.norm(s.chat)}|${s.timestamp}|$tn",
+                    pkg = s.pkg, outgoing = s.outgoing,
+                )
+            )
+            if (id >= 0) {
+                added++
+                if (!s.outgoing) dao.deleteNotificationCopies(Packages.SMS_APPS.toList(), s.chat, tn, from, to)
+            }
+        }
+        added
     }
 
     private suspend fun markDeletedFromNotification(n: NotifMessage) {
@@ -128,6 +171,12 @@ class MessageStore(private val context: Context, private val dao: RecoDao) {
             return true
         }
         return false
+    }
+
+    companion object {
+        const val SMS_APP = "SMS"
+        /** Same text within this window counts as the same SMS. */
+        const val NEAR_MS = 3 * 60 * 1000L
     }
 
     private fun key(app: String, chat: String, mk: String, tn: String) = "$app|${Text.norm(chat)}|$mk|$tn"

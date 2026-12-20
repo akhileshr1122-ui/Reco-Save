@@ -12,6 +12,9 @@ object Packages {
     const val SAMSUNG_MESSAGES = "com.samsung.android.messaging"
     const val GOOGLE_MESSAGES = "com.google.android.apps.messaging"
 
+    /** Default SMS apps; their notification copies of texts are skipped once Reco reads the inbox. */
+    val SMS_APPS = setOf(SAMSUNG_MESSAGES, GOOGLE_MESSAGES)
+
     /** WhatsApp packages: media folder, chat export and edit detection only apply to these. */
     val ALL = setOf(WHATSAPP, BUSINESS)
 
@@ -89,7 +92,16 @@ object Text {
         return ownDeletedPhrases.any { n.startsWith(it) }
     }
 
-    fun isNoise(s: String): Boolean = newMessagesOnly.matches(clean(s))
+    /** Placeholders Android or apps show instead of real text. */
+    private val noisePhrases = listOf(
+        "sensitive notification content hidden",
+        "sensitive content hidden",
+    )
+
+    fun isNoise(s: String): Boolean {
+        val n = norm(s).trimEnd('.')
+        return newMessagesOnly.matches(clean(s)) || noisePhrases.any { n == it }
+    }
 
     /** yyyyMMddHHmm in local time. Fixed width, so string comparison sorts correctly. */
     fun minuteKey(epoch: Long): String = SimpleDateFormat("yyyyMMddHHmm", Locale.US).format(Date(epoch))
@@ -105,4 +117,27 @@ object Days {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
+}
+
+/** Finds a one-time code (OTP) in a text message. */
+object Otp {
+    private val keyword = Regex(
+        "otp|one[ -]?time|code|passcode|password|verification|verify|pin\\b|auth|2fa|login|sign[ -]?in",
+        RegexOption.IGNORE_CASE,
+    )
+    private val number = Regex("(?<![\\d.,/:])(?<!\\d-)(\\d{4,8})(?![\\d,/:]|[.]\\d|-\\d)")
+    /** A number right after these is money or an account/card number, not a code. */
+    private val notCode = Regex(
+        "(rs\\.?|inr|₹|\\$|usd|cad|amt|amount|x|\\*|ending|ending in|a/c|a/c no\\.?|acct|card|no\\.)\\s*$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun find(text: String): String? {
+        val keys = keyword.findAll(text).map { it.range.first }.toList()
+        if (keys.isEmpty()) return null
+        val candidates = number.findAll(text).filter { m ->
+            !notCode.containsMatchIn(text.substring(maxOf(0, m.range.first - 12), m.range.first))
+        }.toList()
+        return candidates.minByOrNull { m -> keys.minOf { k -> kotlin.math.abs(k - m.range.first) } }?.groupValues?.get(1)
+    }
 }

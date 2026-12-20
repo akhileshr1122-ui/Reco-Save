@@ -6,6 +6,7 @@ import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 import com.haloapps.reco.capture.Alerts
 import com.haloapps.reco.capture.MediaWatcher
+import com.haloapps.reco.capture.SmsSync
 import com.haloapps.reco.data.MessageStore
 import com.haloapps.reco.data.RecoDatabase
 import com.haloapps.reco.util.Prefs
@@ -19,12 +20,14 @@ class RecoApp : Application(), ImageLoaderFactory {
     val store: MessageStore by lazy { MessageStore(this, db.dao()) }
     val media: MediaWatcher by lazy { MediaWatcher(this, db.dao()) }
     val prefs: Prefs by lazy { Prefs(this) }
+    val sms: SmsSync by lazy { SmsSync(this, store) }
 
     override fun onCreate() {
         super.onCreate()
         instance = this
         Alerts.createChannel(this)
         media.start()
+        sms.start()
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

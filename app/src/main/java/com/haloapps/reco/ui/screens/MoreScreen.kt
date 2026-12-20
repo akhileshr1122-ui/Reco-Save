@@ -49,8 +49,23 @@ fun MoreScreen(vm: RecoViewModel) {
     val post = remember(refresh) { Permissions.postNotifications(ctx) }
     val mediaOk = remember(refresh) { Permissions.mediaAccess(ctx) }
     val battery = remember(refresh) { Permissions.batteryUnrestricted(ctx) }
+    val smsOk = remember(refresh) { Permissions.smsAccess(ctx) }
+    val contactsOk = remember(refresh) { Permissions.contactsAccess(ctx) }
+    var smsBlocked by remember { mutableStateOf(false) }
 
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        refresh++
+        if (result.values.all { it }) {
+            vm.syncSms()
+        } else {
+            smsBlocked = true
+        }
+    }
+    val contactsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        refresh++
+        if (ok) vm.syncSms()
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) vm.importExports(uris)
     }
@@ -69,6 +84,23 @@ fun MoreScreen(vm: RecoViewModel) {
 
     Column(Modifier.fillMaxSize().background(Reco.Grouped).verticalScroll(rememberScrollState())) {
         LargeTitle("More", background = Reco.Grouped)
+
+        SectionHeader("Text messages")
+        Section {
+            PermissionRow("Read text messages", "Saves every SMS, including OTP codes, and your whole inbox.", smsOk) {
+                smsLauncher.launch(Permissions.SMS)
+            }
+            PermissionRow("Contact names", "Shows names instead of numbers. Optional.", contactsOk, divider = smsBlocked && !smsOk) {
+                contactsLauncher.launch(android.Manifest.permission.READ_CONTACTS)
+            }
+            if (smsBlocked && !smsOk) {
+                SettingRow("Open Reco's App info", titleColor = Reco.Blue, divider = false, onClick = { open(Permissions.appInfoIntent(ctx)) })
+            }
+        }
+        SectionFooter(
+            if (smsBlocked && !smsOk) "Android blocked this because Reco wasn't installed from the Play Store. In App info, tap ⋮ (top right) → Allow restricted settings, then come back and tap Turn On again."
+            else "Android hides OTP codes from notifications, so Reco reads texts straight from your inbox. Everything stays on this phone."
+        )
 
         SectionHeader("Setup")
         Section {
