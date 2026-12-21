@@ -32,6 +32,44 @@ class Prefs(context: Context) {
         get() = sp.getLong("layout_record_until", 0L)
         set(v) = sp.edit().putLong("layout_record_until", v).apply()
 
+    // ---------- phone-to-phone sync ----------
+
+    /** The link secret, as its code. Null when this phone isn't linked. */
+    var syncCode: String?
+        get() = sp.getString("sync_code", null)
+        set(v) = sp.edit().putString("sync_code", v).apply()
+
+    /** Send what this phone saves to the linked phone. */
+    var syncSend: Boolean
+        get() = sp.getBoolean("sync_send", false)
+        set(v) = sp.edit().putBoolean("sync_send", v).apply()
+
+    /** Also send chats from other apps, not only texts. */
+    var syncAllChats: Boolean
+        get() = sp.getBoolean("sync_all_chats", false)
+        set(v) = sp.edit().putBoolean("sync_all_chats", v).apply()
+
+    /** Show what the linked phone sends. */
+    var syncReceive: Boolean
+        get() = sp.getBoolean("sync_receive", false)
+        set(v) = sp.edit().putBoolean("sync_receive", v).apply()
+
+    /** Shown on the other phone next to this phone's messages. */
+    var syncName: String
+        get() = sp.getString("sync_name", null) ?: android.os.Build.MODEL
+        set(v) = sp.edit().putString("sync_name", v).apply()
+
+    /** Newest saved message already sent; -1 means sending hasn't started (it then starts from now). */
+    var syncSentUpTo: Long
+        get() = sp.getLong("sync_sent_up_to", -1L)
+        set(v) = sp.edit().putLong("sync_sent_up_to", v).apply()
+
+    /** Random id of this phone, so a phone skips its own messages when it receives. */
+    val deviceId: String
+        get() = sp.getString("device_id", null) ?: java.util.UUID.randomUUID().toString().also {
+            sp.edit().putString("device_id", it).apply()
+        }
+
     var setupSeen: Boolean
         get() = sp.getBoolean("setup_seen", false)
         set(v) = sp.edit().putBoolean("setup_seen", v).apply()

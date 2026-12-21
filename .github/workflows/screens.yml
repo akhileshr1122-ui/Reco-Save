@@ -22,6 +22,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Add Reco Sync Firebase settings
+        env:
+          RECO_FIREBASE: ${{ secrets.RECO_FIREBASE }}
+        run: |
+          if [ -n "$RECO_FIREBASE" ]; then
+            printf '%s' "$RECO_FIREBASE" | base64 -d > app/google-services.json
+            echo "Reco Sync settings added."
+          else
+            echo "::warning::The RECO_FIREBASE secret is not set, so this build has phone-to-phone sync switched off."
+          fi
+
       - name: Unit tests and debug build
         run: |
           chmod +x ./gradlew
@@ -42,6 +53,9 @@ jobs:
         with:
           name: test-results
           path: app/build/test-results/
+
+      - name: Tools for the sync test
+        run: pip install --quiet cryptography
 
       - name: Enable KVM
         run: |

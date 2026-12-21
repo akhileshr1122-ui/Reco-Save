@@ -77,4 +77,35 @@ tap_switch "Notification access"; sleep 2
 shot 08-notification-access-off-opens-settings
 adb shell input keyevent KEYCODE_BACK; sleep 1
 scroll_to "Run in background"; shot 09-setup-bottom
+# ---------- phone-to-phone sync ----------
+adb shell input swipe 540 700 540 2000 300; adb shell input swipe 540 700 540 2000 300
+scroll_to "Phone to phone"; shot 10-phone-to-phone-not-linked
+if [ -f app/google-services.json ]; then
+  tap_text "Create a link code"; sleep 1
+  dump
+  CODE=$(python3 -c "import re,sys; t=open('ui.xml').read(); m=re.search(r'([A-Z2-9]{4}-){7}[A-Z2-9]{4}', t); print(m.group(0) if m else '')")
+  echo "link code made: ${CODE:0:4}…"
+  tap_text "This phone's name"; sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END
+  for i in $(seq 1 30); do adb shell input keyevent KEYCODE_DEL; done
+  adb shell input text "Test%sphone"; sleep 0.5
+  tap_text "Save"; sleep 1
+  tap_switch "Send this phone's texts"; sleep 1
+  tap_switch "Receive on this phone"; sleep 3
+  scroll_to "Phone to phone"; shot 11-phone-to-phone-linked
+  # A text arrives on the emulator; Reco saves it and sends it on.
+  adb emu sms send 5551234 "Your Reco test code is 482913"
+  sleep 15
+  python3 .github/screens/sync_e2e.py read "$CODE"
+  # Another phone sends a text to this one.
+  python3 .github/screens/sync_e2e.py send "$CODE"
+  sleep 15
+  python3 .github/screens/sync_e2e.py count "$CODE"
+  adb shell am start -W -n $PKG/.ui.MainActivity >/dev/null
+  tap_text "Chats"; sleep 2
+  shot 12-chats-with-linked-phone-text
+  adb logcat -d -s Reco:D | tail -15
+else
+  echo "No Reco Sync settings in this build; skipping the sync test."
+fi
 echo done

@@ -36,6 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haloapps.reco.ui.RecoViewModel
 import com.haloapps.reco.ui.theme.Reco
 import com.haloapps.reco.util.Permissions
+import com.haloapps.reco.sync.LinkCrypto
+import androidx.compose.material3.OutlinedTextField
 
 @Composable
 fun MoreScreen(vm: RecoViewModel) {
@@ -67,6 +69,16 @@ fun MoreScreen(vm: RecoViewModel) {
         }
     }
     val scope = rememberCoroutineScope()
+
+    // Phone-to-phone sync
+    val sync = remember { com.haloapps.reco.RecoApp.instance.sync }
+    var linkCode by remember { mutableStateOf(vm.prefs.syncCode) }
+    var syncSend by remember { mutableStateOf(vm.prefs.syncSend) }
+    var syncAll by remember { mutableStateOf(vm.prefs.syncAllChats) }
+    var syncRecv by remember { mutableStateOf(vm.prefs.syncReceive) }
+    var syncName by remember { mutableStateOf(vm.prefs.syncName) }
+    var syncDialog by remember { mutableStateOf<String?>(null) }
+    val syncStatus by sync.status.collectAsState()
 
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -125,6 +137,67 @@ fun MoreScreen(vm: RecoViewModel) {
         SectionFooter(
             if (smsBlocked && !smsOk) "Android blocked this because Reco wasn't installed from the Play Store. In App info, tap ⋮ (top right) → Allow restricted settings, then come back and switch it on again."
             else "Android hides OTP codes from notifications, so Reco reads texts straight from your inbox. Everything stays on this phone."
+        )
+
+        SectionHeader("Phone to phone")
+        Section {
+            if (!sync.configured) {
+                SettingRow("Not set up in this build", "Sync works once the Reco Sync Firebase project is added.", divider = false)
+            } else if (linkCode == null) {
+                SettingRow(
+                    "Create a link code", "Then enter it on your other phone to link the two.", titleColor = Reco.Blue,
+                    onClick = {
+                        val code = LinkCrypto.toCode(LinkCrypto.newSecret())
+                        vm.prefs.syncCode = code
+                        linkCode = code
+                    },
+                )
+                SettingRow(
+                    "Enter a link code", "Made on your other phone.", titleColor = Reco.Blue, divider = false,
+                    onClick = { syncDialog = "enter" },
+                )
+            } else {
+                SettingRow(
+                    "Link code", linkCode,
+                    onClick = { shareText(ctx, "Reco link code: $linkCode") },
+                    trailing = { Text("Share", fontSize = 17.sp, color = Reco.Blue) },
+                )
+                SettingRow(
+                    "Send this phone's texts", "Sends texts saved here to your linked phone, from now on.",
+                    trailing = {
+                        IosSwitch(syncSend) { on ->
+                            vm.prefs.syncSend = on
+                            if (!on) vm.prefs.syncSentUpTo = -1L
+                            syncSend = on
+                            sync.refresh()
+                        }
+                    },
+                )
+                if (syncSend) {
+                    SettingRow(
+                        "Also send other chats", "WhatsApp, Instagram, Messenger and the rest too.",
+                        trailing = { IosSwitch(syncAll) { on -> vm.prefs.syncAllChats = on; syncAll = on } },
+                    )
+                }
+                SettingRow(
+                    "Receive on this phone", "Saves what your linked phone sends, with an alert for each one.",
+                    trailing = { IosSwitch(syncRecv) { on -> vm.prefs.syncReceive = on; syncRecv = on; sync.refresh() } },
+                )
+                SettingRow(
+                    "This phone's name", "Shown on your other phone next to what this one sends.",
+                    onClick = { syncDialog = "name" },
+                    trailing = { Text(syncName, fontSize = 17.sp, color = Reco.Secondary) },
+                )
+                SettingRow("Unlink", titleColor = Reco.Red, divider = false, onClick = { syncDialog = "unlink" })
+            }
+        }
+        SectionFooter(
+            when {
+                !sync.configured -> "Sends texts from one phone to another, for example OTP codes from your phone in India."
+                linkCode == null -> "Create a code on one phone and enter it on the other. Keep the code private: anyone who has it can read what's sent."
+                else -> "Messages are scrambled before they leave the phone, so only phones with this code can read them. Firebase keeps each one only until your other phone has it." +
+                    (if (syncStatus.isNotEmpty()) "\n\n$syncStatus" else "")
+            }
         )
 
         SectionHeader("Chats on screen")
@@ -246,6 +319,73 @@ fun MoreScreen(vm: RecoViewModel) {
         Spacer(Modifier.height(32.dp))
     }
 
+    when (syncDialog) {
+        "enter" -> {
+            var typed by remember { mutableStateOf("") }
+            var wrong by remember { mutableStateOf(false) }
+            AlertDialog(
+                onDismissRequest = { syncDialog = null },
+                title = { Text("Enter link code") },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = typed, onValueChange = { typed = it; wrong = false },
+                            placeholder = { Text("ABCD-EFGH-…") }, singleLine = true, isError = wrong,
+                        )
+                        if (wrong) Text("That code isn't right. Check that it has all 32 letters.", color = Reco.Red, fontSize = 13.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val secret = LinkCrypto.fromCode(typed)
+                        if (secret == null) wrong = true else {
+                            val code = LinkCrypto.toCode(secret)
+                            vm.prefs.syncCode = code
+                            linkCode = code
+                            syncDialog = null
+                            sync.refresh()
+                        }
+                    }) { Text("Link") }
+                },
+                dismissButton = { TextButton(onClick = { syncDialog = null }) { Text("Cancel") } },
+                containerColor = Reco.White,
+            )
+        }
+        "name" -> {
+            var typed by remember { mutableStateOf(syncName) }
+            AlertDialog(
+                onDismissRequest = { syncDialog = null },
+                title = { Text("This phone's name") },
+                text = { OutlinedTextField(value = typed, onValueChange = { typed = it.take(30) }, singleLine = true) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val name = typed.trim()
+                        if (name.isNotEmpty()) { vm.prefs.syncName = name; syncName = name }
+                        syncDialog = null
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { syncDialog = null }) { Text("Cancel") } },
+                containerColor = Reco.White,
+            )
+        }
+        "unlink" -> AlertDialog(
+            onDismissRequest = { syncDialog = null },
+            title = { Text("Unlink this phone?") },
+            text = { Text("It stops sending and receiving. Messages already saved stay on this phone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.prefs.syncSend = false; vm.prefs.syncReceive = false; vm.prefs.syncSentUpTo = -1L
+                    vm.prefs.syncCode = null
+                    syncSend = false; syncRecv = false; linkCode = null
+                    sync.refresh()
+                    syncDialog = null
+                }) { Text("Unlink", color = Reco.Red) }
+            },
+            dismissButton = { TextButton(onClick = { syncDialog = null }) { Text("Cancel") } },
+            containerColor = Reco.White,
+        )
+    }
+
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -256,6 +396,11 @@ fun MoreScreen(vm: RecoViewModel) {
             containerColor = Reco.White,
         )
     }
+}
+
+private fun shareText(ctx: android.content.Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+    runCatching { ctx.startActivity(Intent.createChooser(send, "Share link code").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /** Starts a recording afresh, so old layouts don't get mixed in with the new ones. */

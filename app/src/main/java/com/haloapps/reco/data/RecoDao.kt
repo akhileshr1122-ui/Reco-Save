@@ -120,6 +120,13 @@ interface RecoDao {
     @Query("SELECT COUNT(*) FROM messages")
     fun messageCount(): Flow<Int>
 
+    /** Messages saved on this phone after the given id, oldest first (sync sends these). */
+    @Query("SELECT * FROM messages WHERE id > :after AND source != 'sync' ORDER BY id ASC LIMIT :limit")
+    suspend fun savedAfter(after: Long, limit: Int): List<Message>
+
+    @Query("SELECT COALESCE(MAX(id), 0) FROM messages")
+    suspend fun maxId(): Long
+
     // ---------- media ----------
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

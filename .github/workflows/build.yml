@@ -40,6 +40,17 @@ jobs:
           printf '%s' "$RECO_SIGNING" | base64 -d | tar -C "$dir" -xzf -
           echo "RECO_SIGNING_DIR=$dir" >> "$GITHUB_ENV"
 
+      - name: Add Reco Sync Firebase settings
+        env:
+          RECO_FIREBASE: ${{ secrets.RECO_FIREBASE }}
+        run: |
+          if [ -n "$RECO_FIREBASE" ]; then
+            printf '%s' "$RECO_FIREBASE" | base64 -d > app/google-services.json
+            echo "Reco Sync settings added."
+          else
+            echo "::warning::The RECO_FIREBASE secret is not set, so this build has phone-to-phone sync switched off."
+          fi
+
       - name: Build debug and release APKs
         run: |
           set -o pipefail

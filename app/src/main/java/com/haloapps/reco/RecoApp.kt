@@ -9,6 +9,7 @@ import com.haloapps.reco.capture.MediaWatcher
 import com.haloapps.reco.capture.SmsSync
 import com.haloapps.reco.data.MessageStore
 import com.haloapps.reco.data.RecoDatabase
+import com.haloapps.reco.sync.SyncManager
 import com.haloapps.reco.util.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ class RecoApp : Application(), ImageLoaderFactory {
     val media: MediaWatcher by lazy { MediaWatcher(this, db.dao()) }
     val prefs: Prefs by lazy { Prefs(this) }
     val sms: SmsSync by lazy { SmsSync(this, store) }
+    val sync: SyncManager by lazy { SyncManager(this, db.dao(), prefs) }
 
     override fun onCreate() {
         super.onCreate()
@@ -28,6 +30,7 @@ class RecoApp : Application(), ImageLoaderFactory {
         Alerts.createChannel(this)
         media.start()
         sms.start()
+        sync.refresh()
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

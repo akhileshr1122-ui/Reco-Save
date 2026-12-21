@@ -19,11 +19,39 @@ object Alerts {
     const val EXTRA_APP = "open_app"
     const val EXTRA_CHAT = "open_chat"
 
+    private const val LINKED = "linked_phone"
+
     fun createChannel(ctx: Context) {
         val ch = NotificationChannel(CHANNEL, "Deleted message alerts", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Tells you when someone deletes a message Reco already saved"
         }
-        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        val linked = NotificationChannel(LINKED, "Messages from your linked phone", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Texts and chats your other phone sends to this one, such as OTP codes"
+        }
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(ch, linked))
+    }
+
+    /** A message that arrived from the linked phone. */
+    @SuppressLint("MissingPermission")
+    fun linkedMessage(ctx: Context, m: Message) {
+        if (!Permissions.postNotifications(ctx)) return
+        val open = Intent(ctx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_APP, m.app)
+            putExtra(EXTRA_CHAT, m.chat)
+        }
+        val pi = PendingIntent.getActivity(
+            ctx, m.id.toInt(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(ctx, LINKED)
+            .setSmallIcon(R.drawable.ic_stat_reco)
+            .setContentTitle("${m.sender ?: m.chat} · ${m.app.substringAfter(" · ")}")
+            .setContentText(m.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(m.text))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(ctx).notify(m.id.toInt(), n)
     }
 
     @SuppressLint("MissingPermission")

@@ -7,6 +7,23 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Reco Sync's Firebase settings. CI writes app/google-services.json from the RECO_FIREBASE secret;
+// without it the app builds with sync switched off ("isn't set up in this build").
+val firebaseConfig: Map<String, String> = run {
+    val f = file("google-services.json")
+    if (!f.isFile) return@run emptyMap()
+    @Suppress("UNCHECKED_CAST")
+    val json = groovy.json.JsonSlurper().parse(f) as Map<String, Any?>
+    val project = (json["project_info"] as Map<String, Any?>)["project_id"] as String
+    val client = (json["client"] as List<Map<String, Any?>>).first { c ->
+        val info = c["client_info"] as Map<String, Any?>
+        (info["android_client_info"] as Map<String, Any?>)["package_name"] == "com.haloapps.reco"
+    }
+    val appId = (client["client_info"] as Map<String, Any?>)["mobilesdk_app_id"] as String
+    val apiKey = ((client["api_key"] as List<Map<String, Any?>>).first())["current_key"] as String
+    mapOf("project" to project, "app" to appId, "key" to apiKey)
+}
+
 android {
     namespace = "com.haloapps.reco"
     compileSdk = 35
@@ -17,6 +34,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseConfig["project"] ?: ""}\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${firebaseConfig["app"] ?: ""}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseConfig["key"] ?: ""}\"")
     }
 
     // Permanent signing key. CI unpacks the RECO_SIGNING secret into a temp folder and
@@ -55,6 +75,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     lint {
         abortOnError = false
@@ -85,6 +106,12 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
+
+    // Phone-to-phone sync (only used when the Reco Sync Firebase settings are in the build)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-auth")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
