@@ -83,7 +83,7 @@ if [ -f app/google-services.json ]; then
   scroll_to "Create a link code"; shot 10-phone-to-phone-not-linked
   tap_text "Create a link code"; sleep 1
   dump
-  CODE=$(python3 -c "import re,sys; t=open('ui.xml').read(); m=re.search(r'([A-Z2-9]{4}-){7}[A-Z2-9]{4}', t); print(m.group(0) if m else '')")
+  CODE=$(python3 -c "import re,sys; t=open('ui.xml').read(); m=re.search(r'((?:[A-Z2-9]{4}-){3}[A-Z2-9]{4})(?:&#10;|\\n|\n)((?:[A-Z2-9]{4}-){3}[A-Z2-9]{4})', t); print(m.group(1)+'-'+m.group(2) if m else '')")
   echo "link code made: ${CODE:0:4}…"
   tap_text "This phone's name"; sleep 1
   adb shell input text "India%sphone"; sleep 0.5
