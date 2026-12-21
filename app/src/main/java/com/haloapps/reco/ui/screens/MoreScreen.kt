@@ -310,7 +310,10 @@ fun MoreScreen(vm: RecoViewModel) {
             SettingRow("Saved media", trailing = { Text("$mediaCount", fontSize = 17.sp, color = Reco.Secondary) })
             SettingRow("Clear all saved data", titleColor = Reco.Red, divider = false, onClick = { confirmClear = true })
         }
-        SectionFooter("Everything stays on this phone; nothing is uploaded.")
+        SectionFooter(
+            if (syncSend) "Texts you chose under Phone to phone are sent, scrambled, to your linked phone. Everything else stays on this phone."
+            else "Everything stays on this phone; nothing is uploaded."
+        )
 
         SectionHeader("About")
         Section {

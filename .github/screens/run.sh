@@ -79,8 +79,8 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 scroll_to "Run in background"; shot 09-setup-bottom
 # ---------- phone-to-phone sync ----------
 adb shell input swipe 540 700 540 2000 300; adb shell input swipe 540 700 540 2000 300
-scroll_to "Phone to phone"; shot 10-phone-to-phone-not-linked
 if [ -f app/google-services.json ]; then
+  scroll_to "Create a link code"; shot 10-phone-to-phone-not-linked
   tap_text "Create a link code"; sleep 1
   dump
   CODE=$(python3 -c "import re,sys; t=open('ui.xml').read(); m=re.search(r'([A-Z2-9]{4}-){7}[A-Z2-9]{4}', t); print(m.group(0) if m else '')")
@@ -92,7 +92,7 @@ if [ -f app/google-services.json ]; then
   tap_text "Save"; sleep 1
   tap_switch "Send this phone's texts"; sleep 1
   tap_switch "Receive on this phone"; sleep 3
-  scroll_to "Phone to phone"; shot 11-phone-to-phone-linked
+  scroll_to "Link code"; shot 11-phone-to-phone-linked
   # A text arrives on the emulator; Reco saves it and sends it on.
   adb emu sms send 5551234 "Your Reco test code is 482913"
   sleep 15
@@ -106,6 +106,7 @@ if [ -f app/google-services.json ]; then
   shot 12-chats-with-linked-phone-text
   adb logcat -d -s Reco:D | tail -15
 else
+  scroll_to "Not set up in this build"; shot 10-phone-to-phone-not-set-up
   echo "No Reco Sync settings in this build; skipping the sync test."
 fi
 echo done
