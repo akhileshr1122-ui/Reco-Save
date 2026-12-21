@@ -38,7 +38,8 @@ adb shell am start -W -n $PKG/.ui.MainActivity
 sleep 3
 
 # A chat notification, to check saving end to end (posted by the shell, in MessagingStyle).
-adb shell cmd notification post -S messaging --conversation "Test chat" --message "Asha:Saved from a notification" reco_test "Saved from a notification" || true
+# adb shell joins its arguments into one command line, so the quotes go inside one string.
+adb shell 'cmd notification post -S messaging --conversation "Test chat" --message "Asha:Saved from a notification" reco_test "Saved from a notification"' || true
 sleep 3
 shot 01-chats-after-test-notification
 
