@@ -86,13 +86,12 @@ if [ -f app/google-services.json ]; then
   CODE=$(python3 -c "import re,sys; t=open('ui.xml').read(); m=re.search(r'([A-Z2-9]{4}-){7}[A-Z2-9]{4}', t); print(m.group(0) if m else '')")
   echo "link code made: ${CODE:0:4}…"
   tap_text "This phone's name"; sleep 1
-  adb shell input keyevent KEYCODE_MOVE_END
-  for i in $(seq 1 30); do adb shell input keyevent KEYCODE_DEL; done
-  adb shell input text "Test%sphone"; sleep 0.5
+  adb shell input text "India%sphone"; sleep 0.5
   tap_text "Save"; sleep 1
   tap_switch "Send this phone's texts"; sleep 1
   tap_switch "Receive on this phone"; sleep 3
   scroll_to "Link code"; shot 11-phone-to-phone-linked
+  scroll_to "Unlink"; shot 11b-phone-to-phone-linked-bottom
   # A text arrives on the emulator; Reco saves it and sends it on.
   adb emu sms send 5551234 "Your Reco test code is 482913"
   sleep 15

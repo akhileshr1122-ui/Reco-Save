@@ -38,6 +38,7 @@ import com.haloapps.reco.ui.theme.Reco
 import com.haloapps.reco.util.Permissions
 import com.haloapps.reco.sync.LinkCrypto
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.focus.focusRequester
 
 @Composable
 fun MoreScreen(vm: RecoViewModel) {
@@ -136,7 +137,8 @@ fun MoreScreen(vm: RecoViewModel) {
         }
         SectionFooter(
             if (smsBlocked && !smsOk) "Android blocked this because Reco wasn't installed from the Play Store. In App info, tap ⋮ (top right) → Allow restricted settings, then come back and switch it on again."
-            else "Android hides OTP codes from notifications, so Reco reads texts straight from your inbox. Everything stays on this phone."
+            else "Android hides OTP codes from notifications, so Reco reads texts straight from your inbox." +
+                if (syncSend) " They're also sent to your linked phone (see Phone to phone)." else " Everything stays on this phone."
         )
 
         SectionHeader("Phone to phone")
@@ -184,9 +186,9 @@ fun MoreScreen(vm: RecoViewModel) {
                     trailing = { IosSwitch(syncRecv) { on -> vm.prefs.syncReceive = on; syncRecv = on; sync.refresh() } },
                 )
                 SettingRow(
-                    "This phone's name", "Shown on your other phone next to what this one sends.",
+                    "This phone's name", "$syncName · shown on your other phone next to what this one sends.",
                     onClick = { syncDialog = "name" },
-                    trailing = { Text(syncName, fontSize = 17.sp, color = Reco.Secondary) },
+                    trailing = { Text("Edit", fontSize = 17.sp, color = Reco.Blue) },
                 )
                 SettingRow("Unlink", titleColor = Reco.Red, divider = false, onClick = { syncDialog = "unlink" })
             }
@@ -355,14 +357,27 @@ fun MoreScreen(vm: RecoViewModel) {
             )
         }
         "name" -> {
-            var typed by remember { mutableStateOf(syncName) }
+            // The whole name starts selected, so typing replaces it.
+            var typed by remember {
+                mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(syncName, androidx.compose.ui.text.TextRange(0, syncName.length)))
+            }
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { delay(100); runCatching { focus.requestFocus() } }
             AlertDialog(
                 onDismissRequest = { syncDialog = null },
                 title = { Text("This phone's name") },
-                text = { OutlinedTextField(value = typed, onValueChange = { typed = it.take(30) }, singleLine = true) },
+                text = {
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = { v -> typed = if (v.text.length <= 30) v else typed },
+                        placeholder = { Text("For example, India phone") },
+                        singleLine = true,
+                        modifier = Modifier.focusRequester(focus),
+                    )
+                },
                 confirmButton = {
                     TextButton(onClick = {
-                        val name = typed.trim()
+                        val name = typed.text.trim()
                         if (name.isNotEmpty()) { vm.prefs.syncName = name; syncName = name }
                         syncDialog = null
                     }) { Text("Save") }
