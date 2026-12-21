@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "142384457553",
+    "project_id": "reco-save",
+    "storage_bucket": "reco-save.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:142384457553:android:6ae558492a71eb41921570",
+        "android_client_info": {
+          "package_name": "com.haloapps.reco"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDkGimMjL629TcyOEW1Uv7SQB0-DZYqMzQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

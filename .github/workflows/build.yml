@@ -47,8 +47,10 @@ jobs:
           if [ -n "$RECO_FIREBASE" ]; then
             printf '%s' "$RECO_FIREBASE" | base64 -d > app/google-services.json
             echo "Reco Sync settings added."
+          elif [ -f app/google-services.json ]; then
+            echo "Using the Reco Sync settings in the repo."
           else
-            echo "::warning::The RECO_FIREBASE secret is not set, so this build has phone-to-phone sync switched off."
+            echo "::warning::No Reco Sync settings, so this build has phone-to-phone sync switched off."
           fi
 
       - name: Build debug and release APKs

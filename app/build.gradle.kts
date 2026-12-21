@@ -7,8 +7,10 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Reco Sync's Firebase settings. CI writes app/google-services.json from the RECO_FIREBASE secret;
-// without it the app builds with sync switched off ("isn't set up in this build").
+// Reco Sync's Firebase settings, from app/google-services.json (a RECO_FIREBASE secret replaces it in CI
+// if set). These are Firebase's client settings, made to ship inside the app; what protects the data is
+// the Firestore rules plus Reco scrambling every message with the link code. Without the file the app
+// builds with sync switched off ("Not set up in this build").
 val firebaseConfig: Map<String, String> = run {
     val f = file("google-services.json")
     if (!f.isFile) return@run emptyMap()
