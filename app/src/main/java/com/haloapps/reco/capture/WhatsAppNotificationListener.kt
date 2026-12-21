@@ -47,7 +47,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
         val items = if (skipReason != null) emptyList() else try {
             parse(Packages.label(this, pkg), pkg, n, channelOf(n))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("Reco", "could not read a notification from $pkg: ${e.javaClass.simpleName}")
             emptyList()
         }
         // While layouts are being recorded, keep a copy of each chat app's notifications too,
@@ -57,7 +58,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             app.appScope.launch { NotificationLog.record(ctx, pkg, n, items.size, skipReason) }
         }
         // Counts only (no message text), so "adb logcat -s Reco" shows what each app's notifications gave.
-        android.util.Log.d("Reco", "notification pkg=$pkg channel=${channelOf(n)} category=${n.category} skip=$skipReason found=${items.size}")
+        android.util.Log.d(
+            "Reco",
+            "notification pkg=$pkg channel=${channelOf(n)} category=${n.category} skip=$skipReason found=${items.size} " +
+                "template=${n.extras.getString(Notification.EXTRA_TEMPLATE)?.substringAfterLast('$')} " +
+                "messages=${n.extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.size}",
+        )
         if (items.isNotEmpty()) app.appScope.launch { app.store.saveNotification(items) }
         // A WhatsApp message may have come with a photo/video/voice note: look for new files shortly.
         if (Packages.isWhatsApp(pkg)) app.media.scanSoon()

@@ -44,7 +44,8 @@ shot 01-chats-after-test-notification
 
 echo "::group::diagnostics"
 adb shell dumpsys notification | grep -iE "Live notification listeners|haloapps|reco_test" | head -20
-adb logcat -d -s Reco:D AndroidRuntime:E | tail -40
+adb logcat -d -s Reco:D Reco:W AndroidRuntime:E | tail -40
+adb shell dumpsys notification --noredact | grep -A40 "pkg=com.android.shell" | grep -iE "android.messages|android.template|android.selfDisplayName|android.messagingUser|android.conversationTitle|android.isGroupConversation|  extras" | head -20
 for f in reco.db reco.db-wal reco.db-shm; do adb exec-out run-as $PKG cat databases/$f > "/tmp/$f" 2>/dev/null; done
 python3 - <<'PY'
 import sqlite3
