@@ -44,7 +44,7 @@ shot 01-chats-after-test-notification
 
 echo "::group::diagnostics"
 adb shell dumpsys notification | grep -iE "Live notification listeners|haloapps|reco_test" | head -20
-adb logcat -d | grep -iE "haloapps|AndroidRuntime|FATAL" | tail -60
+adb logcat -d -s Reco:D AndroidRuntime:E | tail -40
 for f in reco.db reco.db-wal reco.db-shm; do adb exec-out run-as $PKG cat databases/$f > "/tmp/$f" 2>/dev/null; done
 python3 - <<'PY'
 import sqlite3

@@ -118,6 +118,19 @@ class NotificationParseTest {
         assertEquals("Priya Nair", out[0].chat)
     }
 
+    @Suppress("DEPRECATION")
+    @Test
+    fun messagingStyleWithPlainSenderNameIsSaved() {
+        // The older addMessage(text, time, "name") form, as "adb shell cmd notification post -S messaging" uses.
+        val style = Notification.MessagingStyle("You").setConversationTitle("Test chat")
+        style.addMessage("Saved from a notification", 1_700_000_000_000L, "Asha")
+        val n = Notification.Builder(ctx, "shell_cmd").setSmallIcon(android.R.drawable.sym_def_app_icon)
+            .setContentText("Saved from a notification").setStyle(style).build()
+        val out = WhatsAppNotificationListener.parse("Shell", "com.android.shell", n, "shell_cmd")
+        assertEquals(1, out.size)
+        assertEquals("Asha", out[0].sender)
+    }
+
     @Test
     fun whatsAppStillWorks() {
         val n = messaging("individual_chat", "Ashritha", null, "Ashritha" to "call me")

@@ -56,6 +56,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             val ctx = applicationContext
             app.appScope.launch { NotificationLog.record(ctx, pkg, n, items.size, skipReason) }
         }
+        // Counts only (no message text), so "adb logcat -s Reco" shows what each app's notifications gave.
+        android.util.Log.d("Reco", "notification pkg=$pkg channel=${channelOf(n)} category=${n.category} skip=$skipReason found=${items.size}")
         if (items.isNotEmpty()) app.appScope.launch { app.store.saveNotification(items) }
         // A WhatsApp message may have come with a photo/video/voice note: look for new files shortly.
         if (Packages.isWhatsApp(pkg)) app.media.scanSoon()

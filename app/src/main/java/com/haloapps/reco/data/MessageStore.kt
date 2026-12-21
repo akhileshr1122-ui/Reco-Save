@@ -53,6 +53,7 @@ class MessageStore(private val context: Context, private val dao: RecoDao) {
 
     suspend fun saveNotification(items: List<NotifMessage>) = lock.withLock {
         val smsOn = Permissions.smsAccess(context)
+        var added = 0
         for (n in items) {
             val text = Text.clean(n.text)
             if (text.isEmpty() || Text.isNoise(text) || Text.isOwnDeletedMarker(text)) continue
@@ -88,7 +89,9 @@ class MessageStore(private val context: Context, private val dao: RecoDao) {
                     dedupeKey = key(n.app, n.chat, mk, tn), pkg = n.pkg,
                 )
             )
+            added++
         }
+        android.util.Log.d("Reco", "saved $added of ${items.size} from ${items.firstOrNull()?.pkg}")
     }
 
     /** Saves texts from the SMS inbox. Returns how many were new. */
