@@ -160,7 +160,8 @@ fun MoreScreen(vm: RecoViewModel) {
                 )
             } else {
                 SettingRow(
-                    "Link code", linkCode,
+                    // Two lines of four groups, so the code never breaks mid-group.
+                    "Link code", linkCode?.split("-")?.chunked(4)?.joinToString("\n") { it.joinToString("-") },
                     onClick = { shareText(ctx, "Reco link code: $linkCode") },
                     trailing = { Text("Share", fontSize = 17.sp, color = Reco.Blue) },
                 )
